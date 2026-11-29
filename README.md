@@ -7,10 +7,9 @@ Wetterwarnungen sowie optionale Luftqualitäts-, Pollen- und Monddaten.
 **TuX-Wetter 0.x ist ein Fork von Tux-Wetter-KDE von
 [Mastertac](https://github.com/Mastertac2000/tux-wetter/releases).**
 
-## Version 0.5
+## Version 0.6
 
-- Einheitliche Schriftgröße und anklickbarer Verweis auf Mastertac.
-- Updates kommen aus dem festen Ordner `latest-release`; das ZIP bleibt versioniert.
+- Datenaktualisierung von synchron auf asynchron geändert, da sie einen Lag verursachte.
 
 ## Voraussetzungen
 
@@ -42,7 +41,7 @@ sudo apt install curl
 
 ## Installation über die Cinnamon-Oberfläche
 
-1. Lade `Tux-Wetter-Cinnamon-0.5.zip` herunter.
+1. Lade `Tux-Wetter-Cinnamon-0.6.zip` herunter.
 2. Öffne **Systemeinstellungen → Desklets**.
 3. Öffne das Menü **Hinzufügen** beziehungsweise **Aus Datei installieren**.
 4. Wähle die ZIP-Datei aus.
@@ -59,7 +58,7 @@ Wenn deine Cinnamon-Version keinen Dateiimport anbietet:
 
 ```bash
 mkdir -p ~/.local/share/cinnamon/desklets
-unzip Tux-Wetter-Cinnamon-0.5.zip -d ~/.local/share/cinnamon/desklets
+unzip Tux-Wetter-Cinnamon-0.6.zip -d ~/.local/share/cinnamon/desklets
 ```
 
 Danach **Systemeinstellungen → Desklets** öffnen, TuX-Wetter aktivieren und
@@ -104,7 +103,7 @@ werden.
 Beim Start prüft das Desklet automatisch, ob auf GitHub eine neuere Version
 vorliegt. Die aktuell installierte Version wird oben im Desklet angezeigt.
 Version 0.4 verwendet noch den alten Updatepfad und muss einmalig manuell auf
-0.5 aktualisiert werden. Persönliche Desklet-Einstellungen bleiben erhalten.
+0.6 aktualisiert werden. Persönliche Desklet-Einstellungen bleiben erhalten.
 Dies hilft auch, wenn eine spätere Aktualisierung nicht funktioniert:
 
 ```bash
@@ -151,9 +150,9 @@ journalctl --user -b --no-pager | grep -i cinnamon
 
 Die Liste enthält nur die fünf Tage ab morgen. „Heute“ steht bereits im
 aktuellen Wetterbereich oben im Desklet. Die Wochentage werden anhand des
-Systemdatums berechnet. Prüfe, ob die Versionsanzeige **TuX-Wetter 0.5**
+Systemdatums berechnet. Prüfe, ob die Versionsanzeige **TuX-Wetter 0.6**
 meldet. Lade Cinnamon neu, falls die Anzeige nach der Aktualisierung noch
-veraltet aussieht. In Version 0.5 können die Wetterwerte weiterhin um einen
+veraltet aussieht. In Version 0.6 können die Wetterwerte weiterhin um einen
 Tag gegenüber den Wochentagen versetzt sein.
 
 ### Die Updateprüfung findet kein Update oder das Update schlägt fehl
@@ -181,6 +180,9 @@ Die drei Paketdateien sind:
 - `desklet.js`
 - `metadata.json`
 - `settings-schema.json`
+
+Die asynchronen Netzwerkaufrufe und der Umgang mit veralteten Antworten können
+mit `cjs tests/async-network.js` geprüft werden.
 
 Für jede Veröffentlichung müssen diese drei Dateien auch im Ordner
 `latest-release` aktualisiert werden. Das Installations-ZIP trägt weiterhin

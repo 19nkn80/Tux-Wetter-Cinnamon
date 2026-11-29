@@ -9,7 +9,7 @@ const Settings = imports.ui.settings;
 
 const REPOSITORY = '19nkn80/Tux-Wetter-Cinnamon';
 const RAW_BASE_URL = 'https://raw.githubusercontent.com/' + REPOSITORY + '/main/latest-release/';
-const LOCAL_VERSION = '0.5';
+const LOCAL_VERSION = '0.6';
 const GRADIENT_STRIP_COUNT = 100;
 const CARD_WIDTH = 760;
 const CARD_HEIGHT = 730;
@@ -45,6 +45,8 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.content.set_style('background-color: transparent;');
         this.actor.set_clip_to_allocation(true);
         this.desklet_id = desklet_id;
+        this._weatherRequestId = 0;
+        this._removed = false;
         this.location = '52.52,13.405';
         this.locationName = 'Lüchow';
         this.updateInterval = 30;
@@ -434,6 +436,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
 
     _onSettingsChanged() {
         if (!this.locationLabel) return;
+        this._weatherRequestId++;
         this.weatherProvider = this._normalizeWeatherProviderSetting();
         this.locationLabel.set_text(this.locationName || 'Lüchow');
         this.humidLabel.visible = this.showHumidity;
@@ -840,12 +843,12 @@ class TuxWetterDesklet extends Desklet.Desklet {
         cr.$dispose();
     }
 
-    on_location_search_pressed() {
+    async on_location_search_pressed() {
         try {
             const query = String(this.settings.getValue('location-search') || '').trim();
             if (!query) throw new Error('Kein Suchbegriff');
             const encoded = encodeURIComponent(query);
-            const result = JSON.parse(this._fetchText(
+            const result = JSON.parse(await this._fetchText(
                 'https://geocoding-api.open-meteo.com/v1/search?name=' + encoded +
                 '&count=10&language=de&format=json'
             ));
@@ -878,9 +881,9 @@ class TuxWetterDesklet extends Desklet.Desklet {
         }
     }
 
-    on_auto_location_pressed() {
+    async on_auto_location_pressed() {
         try {
-            const result = JSON.parse(this._fetchText('https://ipapi.co/json/'));
+            const result = JSON.parse(await this._fetchText('https://ipapi.co/json/'));
             if (!result.latitude || !result.longitude) {
                 throw new Error('IP-Ortung lieferte keine Koordinaten');
             }
@@ -942,22 +945,38 @@ class TuxWetterDesklet extends Desklet.Desklet {
         Main.notify('TuX-Wetter', message);
     }
 
-    _fetchText(url) {
-        const command = 'curl -fsSL --max-time 15 "' + url + '"';
-        const result = GLib.spawn_command_line_sync(command);
-        if (!result[0] || result[3] !== 0 || !result[1] || !result[1].length) {
-            throw new Error('Download fehlgeschlagen');
-        }
-        return result[1].toString();
+    _fetchText(url, userAgent = null) {
+        return new Promise((resolve, reject) => {
+            try {
+                const process = Gio.Subprocess.new(
+                    ['curl', '-fsSL', '--max-time', '15'].concat(
+                        userAgent ? ['-A', userAgent, url] : [url]
+                    ),
+                    Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
+                );
+                process.communicate_utf8_async(null, null, (source, result) => {
+                    try {
+                        const [, output, error] = source.communicate_utf8_finish(result);
+                        if (!source.get_successful() || !output)
+                            throw new Error('Download fehlgeschlagen: ' + (error || url));
+                        resolve(output);
+                    } catch (e) {
+                        reject(e);
+                    }
+                });
+            } catch (e) {
+                reject(e);
+            }
+        });
     }
 
-    _fetchMoon() {
+    async _fetchMoon() {
         const coordinates = String(this.location).split(',');
         const now = new Date();
         const date = now.getFullYear() + '-' +
             String(now.getMonth() + 1).padStart(2, '0') + '-' +
             String(now.getDate()).padStart(2, '0');
-        const result = JSON.parse(this._fetchText(
+        const result = JSON.parse(await this._fetchText(
             'https://aa.usno.navy.mil/api/rstt/oneday?date=' + date +
             '&coords=' + coordinates[0] + ',' + coordinates[1]
         ));
@@ -979,14 +998,14 @@ class TuxWetterDesklet extends Desklet.Desklet {
         return 'hoch';
     }
 
-    _fetchLocalWarning() {
-        const raw = this._fetchText(
+    async _fetchLocalWarning() {
+        const target = String(this.locationName || '').split(',')[0].toLowerCase();
+        const raw = await this._fetchText(
             'https://www.dwd.de/DWD/warnungen/warnapp/json/warnings.json'
         );
         const match = raw.match(/loadWarnings\((\{.*\})\);?\s*$/s);
         if (!match) throw new Error('DWD-Warnungsformat unbekannt');
         const data = JSON.parse(match[1]);
-        const target = String(this.locationName || '').split(',')[0].toLowerCase();
         const warnings = [];
         Object.keys(data.warnings || {}).forEach((key) => {
             (data.warnings[key] || []).forEach((warning) => {
@@ -998,14 +1017,14 @@ class TuxWetterDesklet extends Desklet.Desklet {
         return warnings[0] || null;
     }
 
-    _fetchAustrianWarning() {
+    async _fetchAustrianWarning() {
         const coordinates = String(this.location).split(',');
         const latitude = Number(coordinates[0]);
         const longitude = Number(coordinates[1]);
         if (latitude < 46.3 || latitude > 49.1 || longitude < 9.5 || longitude > 17.2) {
             return null;
         }
-        const data = JSON.parse(this._fetchText(
+        const data = JSON.parse(await this._fetchText(
             'https://warnungen.zamg.at/wsapp/api/getWarningsForCoords?lon=' +
             coordinates[1] + '&lat=' + coordinates[0] + '&lang=de'
         ));
@@ -1016,9 +1035,9 @@ class TuxWetterDesklet extends Desklet.Desklet {
         return warnings.length ? warnings[0].properties : null;
     }
 
-    _checkForUpdate(silentIfCurrent = false) {
+    async _checkForUpdate(silentIfCurrent = false) {
         try {
-            const remote = JSON.parse(this._fetchText(RAW_BASE_URL + 'metadata.json'));
+            const remote = JSON.parse(await this._fetchText(RAW_BASE_URL + 'metadata.json'));
             if (typeof remote.version !== 'string')
                 throw new Error('Versionsnummer fehlt');
             if (compareVersions(remote.version, LOCAL_VERSION) <= 0) {
@@ -1038,10 +1057,10 @@ class TuxWetterDesklet extends Desklet.Desklet {
         }
     }
 
-    _installUpdate(expectedVersion) {
+    async _installUpdate(expectedVersion) {
         try {
             const files = ['desklet.js', 'metadata.json', 'settings-schema.json'];
-            const contents = files.map((file) => this._fetchText(RAW_BASE_URL + file));
+            const contents = await Promise.all(files.map((file) => this._fetchText(RAW_BASE_URL + file)));
             const metadata = JSON.parse(contents[1]);
             if (metadata.version !== expectedVersion || metadata.uuid !== this.metadata.uuid)
                 throw new Error('Update-Metadaten stimmen nicht mit der Prüfung überein');
@@ -1180,59 +1199,108 @@ class TuxWetterDesklet extends Desklet.Desklet {
         };
     }
 
-    _fetchData(fast = false) {
+    async _fetchData(fast = false) {
+        const requestId = ++this._weatherRequestId;
+        const provider = this.weatherProvider;
         try {
             const coordinates = String(this.location || '52.52,13.405').split(',');
             if (coordinates.length !== 2) throw new Error('Ungültiger Standort');
             const latitude = encodeURIComponent(coordinates[0].trim());
             const longitude = encodeURIComponent(coordinates[1].trim());
-            let cmd;
-            if (this.weatherProvider === 'wttr-in') {
-                cmd = `curl -s "https://wttr.in/${latitude},${longitude}?format=j1"`;
-            } else if (this.weatherProvider === 'met-no') {
-                cmd = `curl -s -A "TuX-Wetter/1.3" "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${latitude}&lon=${longitude}"`;
+            let url;
+            if (provider === 'wttr-in') {
+                url = `https://wttr.in/${latitude},${longitude}?format=j1`;
+            } else if (provider === 'met-no') {
+                url = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${latitude}&lon=${longitude}`;
             } else {
-                cmd = `curl -s "https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,precipitation_probability,uv_index,pressure_msl&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=7"`;
+                url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,precipitation_probability,uv_index,pressure_msl&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=7`;
             }
-            const process = Gio.Subprocess.new(
-                ['sh', '-c', cmd],
-                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
-            );
-            process.communicate_utf8_async(null, null, (source, result) => {
-                try {
-                    let [, output] = source.communicate_utf8_finish(result);
-                    let j = JSON.parse(output);
-                    if (this.weatherProvider === 'wttr-in') j = this._normalizeWttr(j);
-                    if (this.weatherProvider === 'met-no') j = this._normalizeMetNorway(j);
-                    this._applyWeatherData(j, latitude, longitude, fast);
-                } catch (e) {
-                    global.logError('TuX-Wetter Datenabruf: ' + e);
-                    this.descLabel.set_text('Fehler');
-                }
-            });
+            let j = JSON.parse(await this._fetchText(url, provider === 'met-no' ? 'TuX-Wetter/1.3' : null));
+            if (this._removed || requestId !== this._weatherRequestId) return;
+            if (provider === 'wttr-in') j = this._normalizeWttr(j);
+            if (provider === 'met-no') j = this._normalizeMetNorway(j);
+            this._applyWeatherData(j, latitude, longitude, fast, requestId);
         } catch (e) {
             global.logError('TuX-Wetter Datenabruf: ' + e);
-            this.descLabel.set_text('Fehler');
+            if (!this._removed && requestId === this._weatherRequestId)
+                this.descLabel.set_text('Fehler');
         }
     }
 
-    _applyWeatherData(j, latitude, longitude, fast) {
+    _fetchSupplementaryData(latitude, longitude, requestId) {
+        const isCurrent = () => !this._removed && requestId === this._weatherRequestId;
+        const fetchAir = async () => {
+            try {
+                const air = JSON.parse(await this._fetchText(
+                    'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' +
+                    latitude + '&longitude=' + longitude +
+                    '&current=european_aqi,pm2_5,pm10&hourly=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto&forecast_days=1'
+                ));
+                if (!isCurrent()) return;
+                if (air.current)
+                    this.airLabel.set_text('Luftqualität: ' + Math.round(air.current.european_aqi));
+                if (air.hourly) {
+                    const pollenValues = [
+                        air.hourly.alder_pollen,
+                        air.hourly.birch_pollen,
+                        air.hourly.grass_pollen,
+                        air.hourly.mugwort_pollen,
+                        air.hourly.olive_pollen,
+                        air.hourly.ragweed_pollen
+                    ].map((values) => Number(values && values[new Date().getHours()] || 0));
+                    this.pollenLabel.set_text(
+                        'Pollenbelastung: ' + this._pollenText(Math.max.apply(null, pollenValues))
+                    );
+                }
+            } catch (e) {
+                global.logError('TuX-Wetter Luftqualitätsdaten: ' + e);
+            }
+        };
+        const fetchMoon = async () => {
+            try {
+                const moon = await this._fetchMoon();
+                if (!isCurrent()) return;
+                this.moonLabel.set_text(
+                    '🌙 ' + moon.phase + ' (' + moon.illumination +
+                    ') · Aufgang ' + moon.rise + ' · Untergang ' + moon.set
+                );
+            } catch (e) {
+                global.logError('TuX-Wetter Monddaten: ' + e);
+                if (isCurrent()) this.moonLabel.set_text('🌙 Mond: nicht verfügbar');
+            }
+        };
+        const fetchWarnings = async () => {
+            try {
+                let warning = null;
+                try {
+                    warning = await this._fetchLocalWarning();
+                } catch (e) {
+                    global.logError('TuX-Wetter DWD-Warnungen: ' + e);
+                }
+                if (!isCurrent()) return;
+                if (!warning) warning = await this._fetchAustrianWarning();
+                if (!isCurrent()) return;
+                if (warning) {
+                    this.warningLabel.set_text(
+                        '⚠ ' + (warning.event || warning.text || 'Wetterwarnung') + ': ' +
+                        String(warning.description || warning.meteotext || '').substring(0, 180)
+                    );
+                    this.warningLabel.visible = true;
+                }
+            } catch (e) {
+                global.logError('TuX-Wetter regionale Warnungen: ' + e);
+            }
+        };
+        fetchAir();
+        if (this.showMoon) fetchMoon();
+        if (this.showWarnings) fetchWarnings();
+    }
+
+    _applyWeatherData(j, latitude, longitude, fast, requestId) {
         try {
             if (!j.current) return;
             let c = j.current;
             this.providerLabel.set_text('Wetterdienst: ' + this._providerName());
-            let air = null;
-            if (!fast) {
-                try {
-                    air = JSON.parse(this._fetchText(
-                        'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' +
-                        latitude + '&longitude=' + longitude +
-                        '&current=european_aqi,pm2_5,pm10&hourly=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto&forecast_days=1'
-                    ));
-                } catch (e) {
-                    global.logError('TuX-Wetter Luftqualitätsdaten: ' + e);
-                }
-            }
             this.tempLabel.set_text(this._formatTemperature(c.temperature_2m));
             this.descLabel.set_text(this._getDesc(c.weather_code));
             this.windLabel.set_text(
@@ -1245,60 +1313,13 @@ class TuxWetterDesklet extends Desklet.Desklet {
             this.feelsLabel.set_text('gefühlt ' + this._formatTemperature(c.apparent_temperature));
             this.currentIcon.set_text(this._getIcon(c.weather_code));
             this.uvLabel.set_text('☀ UV-Index: ' + Math.round(c.uv_index));
-            if (air && air.current) {
-                this.airLabel.set_text('Luftqualität: ' + Math.round(air.current.european_aqi));
-            }
-            if (air && air.hourly) {
-                const pollenValues = [
-                    air.hourly.alder_pollen,
-                    air.hourly.birch_pollen,
-                    air.hourly.grass_pollen,
-                    air.hourly.mugwort_pollen,
-                    air.hourly.olive_pollen,
-                    air.hourly.ragweed_pollen
-                ].map((values) => Number(values && values[new Date().getHours()] || 0));
-                this.pollenLabel.set_text(
-                    'Pollenbelastung: ' + this._pollenText(Math.max.apply(null, pollenValues))
-                );
-            }
-            if (!fast && this.showMoon) {
-                try {
-                    const moon = this._fetchMoon();
-                    this.moonLabel.set_text(
-                        '🌙 ' + moon.phase + ' (' + moon.illumination +
-                        ') · Aufgang ' + moon.rise + ' · Untergang ' + moon.set
-                    );
-                } catch (e) {
-                    global.logError('TuX-Wetter Monddaten: ' + e);
-                    this.moonLabel.set_text('🌙 Mond: nicht verfügbar');
-                }
-            }
             if (c.weather_code >= 95) {
                 this.warningLabel.set_text('⚠ Unwetterhinweis: ' + this._getDesc(c.weather_code));
                 this.warningLabel.visible = true;
             } else {
                 this.warningLabel.visible = false;
             }
-            if (!fast && this.showWarnings) {
-                try {
-                    let warning = null;
-                    try {
-                        warning = this._fetchLocalWarning();
-                    } catch (dwdError) {
-                        global.logError('TuX-Wetter DWD-Warnungen: ' + dwdError);
-                    }
-                    if (!warning) warning = this._fetchAustrianWarning();
-                    if (warning) {
-                        this.warningLabel.set_text(
-                            '⚠ ' + (warning.event || warning.text || 'Wetterwarnung') + ': ' +
-                            String(warning.description || warning.meteotext || '').substring(0, 180)
-                        );
-                        this.warningLabel.visible = true;
-                    }
-                } catch (e) {
-                    global.logError('TuX-Wetter regionale Warnungen: ' + e);
-                }
-            }
+            if (!fast) this._fetchSupplementaryData(latitude, longitude, requestId);
             this.feelsLabel.set_text(
                 'Gefühlt: ' + this._formatTemperature(c.apparent_temperature)
             );
@@ -1368,6 +1389,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
     }
 
     on_desklet_added_to_desktop() {
+        this._removed = false;
         this._draggable.inhibit = this._isLocked;
         this._onSettingsChanged();
         this._fetchData();
@@ -1379,6 +1401,8 @@ class TuxWetterDesklet extends Desklet.Desklet {
     }
 
     on_desklet_removed() {
+        this._removed = true;
+        this._weatherRequestId++;
         this._draggable.inhibit = true;
         if (this._lockAnimationTimeout) {
             GLib.source_remove(this._lockAnimationTimeout);
