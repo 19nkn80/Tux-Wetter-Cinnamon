@@ -13,7 +13,8 @@ const REPOSITORY = '19nkn80/Tux-Wetter-Cinnamon';
 const UPDATE_BRANCH = 'GuideOS-1.1-Cinnamon-6.4.13';
 const UPDATE_API_URL = 'https://api.github.com/repos/' + REPOSITORY + '/commits/' + UPDATE_BRANCH;
 const RAW_BASE_URL = 'https://raw.githubusercontent.com/' + REPOSITORY + '/';
-const LOCAL_VERSION = '0.3';
+const RELEASE_DIRECTORY = 'latest-release/';
+const LOCAL_VERSION = '0.5';
 const GRADIENT_STRIP_COUNT = 100;
 const CARD_WIDTH = 760;
 const CARD_HEIGHT = 730;
@@ -74,7 +75,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.settings.bind('desklet-scale', 'scalePercent', this._onSettingsChanged.bind(this));
         this._normalizeColorThemeSetting();
         this._normalizeWeatherProviderSetting();
-        
+
         this.card = new St.Widget({
             layout_manager: new Clutter.BinLayout(),
             style: 'background-color: transparent;'
@@ -144,7 +145,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         const lockLayout = this.card.layout_manager.get_child_meta(this.card, this.lockButton);
         lockLayout.x_align = Clutter.BinAlignment.END;
         lockLayout.y_align = Clutter.BinAlignment.START;
-        
+
         const headerBox = new St.BoxLayout({
             vertical: true,
             style: 'margin-bottom: 12px; padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,0.24);'
@@ -187,7 +188,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         });
         locationBar.add(this.refreshButton);
         headerLeft.add(locationBar);
-        
+
         const temperatureBox = new St.BoxLayout({vertical: false, style: 'margin-top: 4px;'});
         this.currentIcon = new St.Label({text: '☀️', style: 'font-size: 58px; margin: 4px 16px 0 0;'});
         temperatureBox.add(this.currentIcon);
@@ -195,13 +196,13 @@ class TuxWetterDesklet extends Desklet.Desklet {
         temperatureBox.add(this.tempLabel);
         headerLeft.add(temperatureBox);
         headerContent.add(headerLeft);
-        
+
         const headerRight = new St.BoxLayout({
             vertical: true,
             style: 'margin-left: 10px; padding-left: 10px;'
         });
         headerRight.set_width(320);
-        
+
         this.descLabel = new St.Label({text: 'Laden...', style: 'font-size: 24px; color: #fff; margin-bottom: 8px;'});
         headerRight.add(this.descLabel);
         this.providerLabel = new St.Label({
@@ -219,16 +220,16 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.pressureLabel = new St.Label({text: 'Druck: -- hPa', style: 'font-size: 15px; color: #d0d0d0; margin-bottom: 3px;'});
         metricsBox.add(this.pressureLabel);
         headerRight.add(metricsBox);
-        
+
         this.feelsLabel = new St.Label({text: 'Gefühlt: --°C', style: 'font-size: 16px; color: #e8e8e8; margin-top: 8px;'});
         headerRight.add(this.feelsLabel);
         this.todayRangeLabel = new St.Label({text: 'Heute: --° / --°', style: 'font-size: 16px; color: #e8e8e8; margin-top: 2px;'});
         headerRight.add(this.todayRangeLabel);
-        
+
         headerContent.add(headerRight);
         headerBox.add(headerContent);
         this.mainBox.add(headerBox);
-        
+
         const hourlyBox = new St.BoxLayout({vertical: false, style: 'margin-bottom: 12px;'});
         hourlyBox.set_x_expand(true);
         this.hourlyBox = hourlyBox;
@@ -252,7 +253,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
             this.hourlyLabels.push({t, ic, te});
         }
         this.mainBox.add(hourlyBox);
-        
+
         const infoBox = new St.BoxLayout({
             vertical: true,
             style: 'margin-bottom: 10px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,0.18); border-bottom: 1px solid rgba(255,255,255,0.18);'
@@ -296,7 +297,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         });
         this.warningLabel.visible = false;
         this.mainBox.add(this.warningLabel);
-        
+
         const dailyBox = new St.BoxLayout({
             vertical: true,
             style: 'border-top: 1px solid rgba(255,255,255,0.35); padding-top: 7px;'
@@ -375,11 +376,28 @@ class TuxWetterDesklet extends Desklet.Desklet {
             style: 'font-size: 18px; color: rgba(255,255,255,0.78);'
         });
         statusLeft.add(this.versionLabel);
+        const forkLine = new St.BoxLayout({style: 'margin-top: 2px;'});
         this.forkLabel = new St.Label({
-            text: 'Fork von Tux-Wetter-KDE von Mastertac',
-            style: 'font-size: 12px; color: rgba(255,255,255,0.65); margin-top: 2px;'
+            text: 'Fork von Tux-Wetter-KDE von ',
+            style: 'font-size: 18px; color: rgba(255,255,255,0.78);'
         });
-        statusLeft.add(this.forkLabel);
+        forkLine.add(this.forkLabel);
+        this.forkLink = new St.Button({
+            label: 'Mastertac',
+            can_focus: true,
+            style: 'font-size: 18px; color: rgba(255,255,255,0.78); text-decoration: underline; padding: 0;'
+        });
+        this.forkLink.connect('button-press-event', (_actor, event) => {
+            if (event.get_button() !== 1) return Clutter.EVENT_PROPAGATE;
+            this._openOriginalProject();
+            return Clutter.EVENT_STOP;
+        });
+        this.forkLink.connect('button-release-event', (_actor, event) =>
+            event.get_button() === 1 ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE
+        );
+        this.forkLink.connect('clicked', () => this._openOriginalProject());
+        forkLine.add(this.forkLink);
+        statusLeft.add(forkLine);
         statusBox.add(statusLeft);
         const statusSpacer = new St.Widget();
         statusSpacer.set_x_expand(true);
@@ -390,7 +408,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         });
         statusBox.add(this.lastUpdatedLabel);
         this.mainBox.add(statusBox);
-        
+
         this.setContent(this.card);
         this._moveLocked = true;
         this._deskletLockChangedId = global.settings.connect('changed::lock-desklets', () => {
@@ -900,6 +918,15 @@ class TuxWetterDesklet extends Desklet.Desklet {
         Main.notify('TuX-Wetter', message);
     }
 
+    _openOriginalProject() {
+        try {
+            Gio.AppInfo.launch_default_for_uri('https://github.com/Mastertac2000/tux-wetter/releases', null);
+        } catch (e) {
+            global.logError('TuX-Wetter Originalprojekt: ' + e);
+            this._notify(_('Das Originalprojekt konnte nicht geöffnet werden.'));
+        }
+    }
+
     _fetchText(url) {
         const command = 'curl -fsSL --max-time 15 "' + url + '"';
         const [success, output, error, status] = GLib.spawn_command_line_sync(command);
@@ -981,8 +1008,13 @@ class TuxWetterDesklet extends Desklet.Desklet {
             if (typeof revision !== 'string' || !/^[0-9a-f]{40}$/i.test(revision)) {
                 throw new Error('Ungültige GitHub-Revision');
             }
-            const remote = JSON.parse(this._fetchText(RAW_BASE_URL + revision + '/metadata.json'));
-            if (!remote.version || Number(remote.version) <= Number(LOCAL_VERSION)) {
+            const releaseUrl = RAW_BASE_URL + revision + '/' + RELEASE_DIRECTORY;
+            const remote = JSON.parse(this._fetchText(releaseUrl + 'metadata.json'));
+            if (remote.uuid !== this.metadata.uuid || !remote.version ||
+                !Number.isFinite(Number(remote.version))) {
+                throw new Error('Ungültige Release-Metadaten');
+            }
+            if (Number(remote.version) <= Number(LOCAL_VERSION)) {
                 if (!silentIfCurrent) this._notify(_('Das Desklet ist aktuell.'));
                 return;
             }
@@ -990,7 +1022,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
             this._notify(_('Update verfügbar: Version ') + remote.version);
             const dialog = new ModalDialog.ConfirmDialog(
                 _('Version %s ist verfügbar. Jetzt installieren?').format(remote.version),
-                () => this._installUpdate(revision)
+                () => this._installUpdate(releaseUrl)
             );
             dialog.open();
         } catch (e) {
@@ -999,16 +1031,16 @@ class TuxWetterDesklet extends Desklet.Desklet {
         }
     }
 
-    _installUpdate(revision) {
+    _installUpdate(releaseUrl) {
         try {
             const files = ['desklet.js', 'metadata.json', 'settings-schema.json'];
+            const contents = files.map((file) => this._fetchText(releaseUrl + file));
             for (let i = 0; i < files.length; i++) {
-                const content = this._fetchText(RAW_BASE_URL + revision + '/' + files[i]);
                 const path = GLib.build_filenamev([
                     this.metadata.path,
                     files[i]
                 ]);
-                GLib.file_set_contents(path, content);
+                GLib.file_set_contents(path, contents[i]);
             }
             this._notify(_('Update installiert. Cinnamon lädt es beim nächsten Reload.'));
         } catch (e) {
@@ -1263,14 +1295,14 @@ class TuxWetterDesklet extends Desklet.Desklet {
                 (j.daily ? this._formatTemperature(j.daily.temperature_2m_max[0]) : '--') + ' / ' +
                 (j.daily ? this._formatTemperature(j.daily.temperature_2m_min[0]) : '--')
             );
-            
+
             if (j.daily) {
                 const sr = this._formatTime(j.daily.sunrise[0]);
                 const ss = this._formatTime(j.daily.sunset[0]);
                 this.sunriseLabel.set_text('Sonnenaufgang: ' + sr);
                 this.sunsetLabel.set_text('Sonnenuntergang: ' + ss);
             }
-            
+
             if (j.hourly && j.hourly.temperature_2m && j.hourly.weather_code) {
                 this.hourlyData = j.hourly;
                 const now = new Date();
@@ -1290,7 +1322,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
                     }
                 }
             }
-            
+
             if (j.daily && j.daily.weather_code) {
                 for (let i = 0; i < this.dailyLabels.length; i++) {
                     if (i < j.daily.weather_code.length) {
