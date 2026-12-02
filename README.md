@@ -6,6 +6,16 @@ Wetterwarnungen sowie optionale Luftqualitäts-, Pollen- und Monddaten.
 
 **TuX-Wetter 0.x ist ein Fork von Tux-Wetter-KDE von Mastertac.**
 
+## Neu in Version 0.6
+
+- Die Wetteransicht wurde mit gezeichneten Symbolen und Temperaturbalken
+  modernisiert.
+- In den Optionen lassen sich fünf bis zehn Vorschautage ab morgen wählen.
+  Open-Meteo liefert bis zu zehn Tage; andere Wetterdienste können weniger
+  bereitstellen. Fehlende Angaben werden als nicht verfügbar angezeigt.
+- Die automatische Updateprüfung beim Start läuft asynchron und verwendet
+  weiterhin dieselbe GitHub-Revision für alle Update-Dateien.
+
 ## Neu in Version 0.5
 
 - Die Update-Funktion wurde überarbeitet und lädt die aktuelle Version aus
@@ -49,7 +59,7 @@ sudo apt install curl
 
 ## Installation über die Cinnamon-Oberfläche
 
-1. Lade `Tux-Wetter-Cinnamon-0.5.zip` aus `latest-release` herunter.
+1. Lade `Tux-Wetter-Cinnamon-0.6.zip` aus `latest-release` herunter.
 2. Öffne **Systemeinstellungen → Desklets**.
 3. Öffne das Menü **Hinzufügen** beziehungsweise **Aus Datei installieren**.
 4. Wähle die ZIP-Datei aus.
@@ -66,7 +76,7 @@ Wenn deine Cinnamon-Version keinen Dateiimport anbietet:
 
 ```bash
 mkdir -p ~/.local/share/cinnamon/desklets
-unzip Tux-Wetter-Cinnamon-0.5.zip -d ~/.local/share/cinnamon/desklets
+unzip Tux-Wetter-Cinnamon-0.6.zip -d ~/.local/share/cinnamon/desklets
 ```
 
 Danach **Systemeinstellungen → Desklets** öffnen, TuX-Wetter aktivieren und
@@ -95,14 +105,14 @@ werden.
 ## Funktionen
 
 - aktuelle Temperatur, Gefühlte Temperatur und Wetterbeschreibung
-- sechs Stundenwerte und fünf Tageswerte
+- sechs Stundenwerte und fünf bis zehn einstellbare Vorschautage
 - Windrichtung, Windgeschwindigkeit, Feuchtigkeit, Druck und UV-Index
 - Regenwahrscheinlichkeit und Sonnenaufgang/-untergang
 - mehrere Orte mit schneller Umschaltung
 - Open-Meteo, wttr.in und MET Norway / yr.no
 - DWD- und GeoSphere-Austria-Warnungen
 - Luftqualität, Pollen und Mondphase/-zeiten
-- native Clutter-Farbflächen ohne HTML, CSS-Gradienten oder Cairo
+- native Cinnamon-Oberfläche mit Cairo-Verläufen und Wettersymbolen
 - skalierbare Kartengröße und einstellbare Hintergrunddeckkraft
 
 ## Aktualisierung

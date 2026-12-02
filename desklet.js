@@ -8,14 +8,14 @@ const Main = imports.ui.main;
 const ModalDialog = imports.ui.modalDialog;
 const Settings = imports.ui.settings;
 const Tooltips = imports.ui.tooltips;
+const Cairo = imports.cairo;
 
 const REPOSITORY = '19nkn80/Tux-Wetter-Cinnamon';
 const UPDATE_BRANCH = 'GuideOS-1.1-Cinnamon-6.4.13';
 const UPDATE_API_URL = 'https://api.github.com/repos/' + REPOSITORY + '/commits/' + UPDATE_BRANCH;
 const RAW_BASE_URL = 'https://raw.githubusercontent.com/' + REPOSITORY + '/';
 const RELEASE_DIRECTORY = 'latest-release/';
-const LOCAL_VERSION = '0.5';
-const GRADIENT_STRIP_COUNT = 100;
+const LOCAL_VERSION = '0.6';
 const CARD_WIDTH = 760;
 const CARD_HEIGHT = 730;
 
@@ -29,6 +29,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.location = '52.52,13.405';
         this.locationName = 'Lüchow';
         this.updateInterval = 30;
+        this.forecastDays = 5;
         this.temperatureUnit = 'celsius';
         this.windUnit = 'kmh';
         this.weatherProvider = 'open-meteo';
@@ -58,6 +59,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.settings.bind('color-theme', 'colorTheme', this._onSettingsChanged.bind(this));
         this.settings.bind('saved-locations', 'savedLocations', this._onSettingsChanged.bind(this));
         this.settings.bind('update-interval', 'updateInterval', this._onSettingsChanged.bind(this));
+        this.settings.bind('forecast-days', 'forecastDays', this._onSettingsChanged.bind(this));
         this.settings.bind('show-humidity', 'showHumidity', this._onSettingsChanged.bind(this));
         this.settings.bind('show-pressure', 'showPressure', this._onSettingsChanged.bind(this));
         this.settings.bind('show-uv-index', 'showUvIndex', this._onSettingsChanged.bind(this));
@@ -85,21 +87,10 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.card.set_height(CARD_HEIGHT);
         this.card.set_scale(0.72, 0.72);
         this.card.set_pivot_point(0, 0);
-        this.background = new St.BoxLayout({vertical: true});
+        this.background = new St.DrawingArea();
         this.background.set_width(CARD_WIDTH);
         this.background.set_height(CARD_HEIGHT);
-        this.gradientStrips = [];
-        for (let i = 0; i < GRADIENT_STRIP_COUNT; i++) {
-            const strip = new Clutter.Actor();
-            strip.set_background_color(new Clutter.Color({
-                red: 61, green: 85, blue: 201, alpha: 255
-            }));
-            strip.set_height((this._cardHeight || CARD_HEIGHT) / GRADIENT_STRIP_COUNT);
-            strip.set_width(CARD_WIDTH);
-            strip.set_x_expand(true);
-            this.background.add_child(strip);
-            this.gradientStrips.push(strip);
-        }
+        this.background.connect('repaint', () => this._drawBackground());
 
         this.card.add_child(this.background);
         this.mainBox = new St.BoxLayout({
@@ -190,7 +181,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         headerLeft.add(locationBar);
 
         const temperatureBox = new St.BoxLayout({vertical: false, style: 'margin-top: 4px;'});
-        this.currentIcon = new St.Label({text: '☀️', style: 'font-size: 58px; margin: 4px 16px 0 0;'});
+        this.currentIcon = this._createWeatherIcon(100, 100);
         temperatureBox.add(this.currentIcon);
         this.tempLabel = new St.Label({text: '--°', style: 'font-size: 78px; font-weight: 600; color: #fff;'});
         temperatureBox.add(this.tempLabel);
@@ -203,23 +194,23 @@ class TuxWetterDesklet extends Desklet.Desklet {
         });
         headerRight.set_width(320);
 
-        this.descLabel = new St.Label({text: 'Laden...', style: 'font-size: 24px; color: #fff; margin-bottom: 8px;'});
+        this.descLabel = new St.Label({text: 'Laden...', style: 'font-size: 27px; font-weight: 600; color: #fff; margin-bottom: 8px;'});
         headerRight.add(this.descLabel);
         this.providerLabel = new St.Label({
             text: 'Wetterdienst: Open-Meteo',
             style: 'font-size: 16px; color: rgba(255,255,255,0.85); margin-bottom: 6px;'
         });
         headerRight.add(this.providerLabel);
-        const metricsBox = new St.BoxLayout({vertical: true, style: 'margin-top: 2px;'});
-        this.windLabel = new St.Label({text: 'Wind: -- km/h', style: 'font-size: 15px; color: #fff; margin-bottom: 3px;'});
-        metricsBox.add(this.windLabel);
-        this.rainLabel = new St.Label({text: 'Regen: --%', style: 'font-size: 15px; color: #fff; margin-bottom: 3px;'});
+        const metricsBox = new St.BoxLayout({vertical: false, style: 'spacing: 12px; margin-top: 2px;'});
+        this.windLabel = new St.Label({text: 'Wind: -- km/h', style: 'font-size: 17px; color: #fff;'});
+        headerRight.add(this.windLabel);
+        this.rainLabel = new St.Label({text: '☂ --%', style: 'font-size: 17px; color: #fff;'});
         metricsBox.add(this.rainLabel);
-        this.humidLabel = new St.Label({text: 'Feuchte: --%', style: 'font-size: 15px; color: #fff; margin-bottom: 3px;'});
+        this.humidLabel = new St.Label({text: '💧 --%', style: 'font-size: 17px; color: #fff;'});
         metricsBox.add(this.humidLabel);
         this.pressureLabel = new St.Label({text: 'Druck: -- hPa', style: 'font-size: 15px; color: #d0d0d0; margin-bottom: 3px;'});
-        metricsBox.add(this.pressureLabel);
         headerRight.add(metricsBox);
+        headerRight.add(this.pressureLabel);
 
         this.feelsLabel = new St.Label({text: 'Gefühlt: --°C', style: 'font-size: 16px; color: #e8e8e8; margin-top: 8px;'});
         headerRight.add(this.feelsLabel);
@@ -234,18 +225,18 @@ class TuxWetterDesklet extends Desklet.Desklet {
         hourlyBox.set_x_expand(true);
         this.hourlyBox = hourlyBox;
         this.hourlyLabels = [];
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < 6; i++) {
             const h = new St.BoxLayout({vertical: true});
             h.set_x_expand(true);
-            const t = new St.Label({text: '18:00', style: 'font-size: 17px; color: #ddd;'});
+            const t = new St.Label({text: '--:--', style: 'font-size: 17px; color: #ddd;'});
             t.set_x_expand(true);
             t.set_x_align(Clutter.ActorAlign.CENTER);
             h.add(t);
-            const ic = new St.Label({text: '🌙', style: 'font-size: 30px; margin: 5px 0;'});
+            const ic = this._createWeatherIcon(55, 55);
             ic.set_x_expand(true);
             ic.set_x_align(Clutter.ActorAlign.CENTER);
             h.add(ic);
-            const te = new St.Label({text: '4°', style: 'font-size: 21px; color: #fff;'});
+            const te = new St.Label({text: '--', style: 'font-size: 21px; color: #fff;'});
             te.set_x_expand(true);
             te.set_x_align(Clutter.ActorAlign.CENTER);
             h.add(te);
@@ -261,19 +252,19 @@ class TuxWetterDesklet extends Desklet.Desklet {
         infoBox.set_x_expand(true);
         const infoRowOne = new St.BoxLayout({vertical: false, style: 'margin-bottom: 4px;'});
         infoRowOne.set_x_expand(true);
-        this.sunriseLabel = new St.Label({text: 'Sonnenaufgang: 07:31', style: 'font-size: 18px; color: #fff; margin-right: 40px;'});
+        this.sunriseLabel = new St.Label({text: 'Sonnenaufgang: --:--', style: 'font-size: 18px; color: #fff; margin-right: 40px;'});
         this.sunriseLabel.set_x_expand(true);
         infoRowOne.add(this.sunriseLabel);
-        this.sunsetLabel = new St.Label({text: 'Sonnenuntergang: 16:10', style: 'font-size: 18px; color: #fff; margin-right: 40px;'});
+        this.sunsetLabel = new St.Label({text: 'Sonnenuntergang: --:--', style: 'font-size: 18px; color: #fff; margin-right: 40px;'});
         this.sunsetLabel.set_x_expand(true);
         infoRowOne.add(this.sunsetLabel);
         this.uvLabel = new St.Label({text: '☀ UV-Index: 0', style: 'font-size: 18px; color: #fff;'});
         this.uvLabel.set_x_expand(true);
         infoRowOne.add(this.uvLabel);
         infoBox.add(infoRowOne);
-        const infoRowTwo = new St.BoxLayout({vertical: false});
+        const infoRowTwo = new St.BoxLayout({vertical: true, style: 'spacing: 4px;'});
         infoRowTwo.set_x_expand(true);
-        this.airLabel = new St.Label({text: 'Luftqualität: gut', style: 'font-size: 18px; color: #fff; margin-right: 40px;'});
+        this.airLabel = new St.Label({text: 'Luftqualität: --', style: 'font-size: 18px; color: #fff; margin-right: 40px;'});
         this.airLabel.set_x_expand(true);
         infoRowTwo.add(this.airLabel);
         this.pollenLabel = new St.Label({text: 'Pollenbelastung: --', style: 'font-size: 18px; color: #fff; margin-right: 40px;'});
@@ -304,8 +295,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         });
         this.dailyBox = dailyBox;
         this.dailyLabels = [];
-        const days = ['Heute', 'Morgen', 'Sa', 'So', 'Mo'];
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 10; i++) {
             const d = new St.BoxLayout({
                 vertical: false,
                 style: 'margin-bottom: 2px; padding: 2px 0;'
@@ -315,41 +305,41 @@ class TuxWetterDesklet extends Desklet.Desklet {
                 this._showDayCurve(i);
                 return Clutter.EVENT_STOP;
             });
-            const dn = new St.Label({text: days[i], style: 'font-size: 21px; color: #eee; width: 105px;'});
+            const dn = new St.Label({text: '--', style: 'font-size: 21px; font-weight: 600; color: #eee; width: 65px;'});
             d.add(dn);
-            const dic = new St.Label({text: '☁️', style: 'font-size: 27px; width: 50px;'});
-            d.add(dic);
-            const rain = new St.Label({text: '--%', style: 'font-size: 18px; color: #a9d8ff; width: 115px;'});
+            const dic = this._createWeatherIcon(42, 42);
+            d.add(dic, {y_fill: false, y_align: St.Align.MIDDLE});
+            const rain = new St.Label({text: '--%', style: 'font-size: 18px; color: #a9d8ff; width: 140px;'});
             d.add(rain);
-            const dmin = new St.Label({text: '4°', style: 'font-size: 20px; color: #ddd; width: 55px;'});
+            const dmin = new St.Label({text: '--', style: 'font-size: 20px; color: #ddd; width: 55px;'});
             d.add(dmin);
-            const dbar = new Clutter.Actor({
-                layout_manager: new Clutter.BinLayout(),
-                background_color: new Clutter.Color({
-                    red: 255, green: 255, blue: 255, alpha: 48
-                })
-            });
-            dbar.set_width(140);
-            dbar.set_height(18);
+            const dbar = new St.Widget({style: 'background-color: rgba(255,255,255,0.22); border-radius: 4px;'});
+            dbar.set_width(300);
+            dbar.set_height(8);
             dbar.set_clip_to_allocation(true);
-            const dbarFill = new Clutter.Actor({
-                background_color: new Clutter.Color({
-                    red: 255, green: 215, blue: 55, alpha: 255
-                }),
-                x_align: Clutter.ActorAlign.START,
-                y_align: Clutter.ActorAlign.START,
-            });
-            dbarFill.set_size(140, 32);
+            const dbarFill = new Clutter.Actor();
+            for (let part = 0; part < 16; part++) {
+                const factor = part / 15;
+                dbarFill.add_child(new Clutter.Actor({
+                    background_color: new Clutter.Color({
+                        red: Math.round(100 + 155 * factor),
+                        green: Math.round(200 + 20 * factor),
+                        blue: Math.round(235 - 150 * factor),
+                        alpha: 255
+                    })
+                }));
+            }
+            dbarFill.set_size(0, 8);
             dbarFill.set_y(0);
             dbar.add_child(dbarFill);
-            d.add(dbar);
+            d.add(dbar, {y_fill: false, y_align: St.Align.MIDDLE});
             const dbarSpacer = new St.Widget();
-            dbarSpacer.set_width(24);
+            dbarSpacer.set_width(10);
             d.add(dbarSpacer);
-            const dmax = new St.Label({text: '9°', style: 'font-size: 20px; color: #fff;'});
+            const dmax = new St.Label({text: '--', style: 'font-size: 20px; color: #fff;'});
             d.add(dmax);
             dailyBox.add(d);
-            this.dailyLabels.push({dn, dic, rain, dmin, dmax, dbar, dbarFill});
+            this.dailyLabels.push({row: d, dn, dic, rain, dmin, dmax, dbarFill});
         }
         this.mainBox.add(dailyBox);
 
@@ -439,6 +429,8 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this._settingsProcess = 0;
         this._locationFetchTimeout = 0;
         this._autoUpdateTimeout = 0;
+        this._updateCheck = null;
+        this._removed = false;
         this._locationIndex = -1;
         this._captureAppliedSettings();
     }
@@ -451,6 +443,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.pressureLabel.visible = this.showPressure;
         this.uvLabel.visible = this.showUvIndex;
         this.rainLabel.visible = this.showPrecipitation;
+        this.rainNowLabel.visible = this.showPrecipitation;
         this.sunriseLabel.visible = this.showSunriseSunset;
         this.sunsetLabel.visible = this.showSunriseSunset;
         this.airLabel.visible = this.showAirQuality;
@@ -459,6 +452,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.warningLabel.visible = this.showWarnings && this.warningLabel.text !== '';
         this.hourlyBox.visible = !this.compactMode;
         this.dailyBox.visible = !this.compactMode;
+        this._renderDailyForecast(this.dailyData);
         if (!this.showTemperatureCurve) {
             this.curveLabel.visible = false;
             this.curveArea.visible = false;
@@ -643,15 +637,86 @@ class TuxWetterDesklet extends Desklet.Desklet {
     }
 
     _showDayCurve(dayIndex) {
-        if (!this.showTemperatureCurve || !this.hourlyData || !this.hourlyData.temperature_2m) return;
-        const currentHour = new Date().getHours();
-        const start = currentHour + dayIndex * 24;
-        this.curveValues = this.hourlyData.temperature_2m.slice(start, start + 24);
-        if (this.curveValues.length < 2) return;
+        if (!this.showTemperatureCurve || !this.hourlyData || !this.hourlyData.time) return;
+        const date = this.dailyLabels[dayIndex].date;
+        this.curveValues = this.hourlyData.temperature_2m.filter((value, index) =>
+            this._localDate(this.hourlyData.time[index]) === date &&
+            value !== null && value !== undefined && Number.isFinite(Number(value))
+        ).map(Number);
+        if (this.curveValues.length < 2) {
+            this.curveLabel.visible = false;
+            this.curveArea.visible = false;
+            this._fitCardToContent();
+            return;
+        }
         this.curveLabel.set_text('Temperaturverlauf – ' + this.dailyLabels[dayIndex].dn.text);
         this.curveLabel.visible = true;
         this.curveArea.visible = true;
         this._paintCurve();
+        this._fitCardToContent();
+    }
+
+    _localDate(value) {
+        if (!value) return '';
+        if (/^\d{4}-\d{2}-\d{2}(?:T\d\d:\d\d)?$/.test(value)) return value.slice(0, 10);
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return '';
+        return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') +
+            '-' + String(date.getDate()).padStart(2, '0');
+    }
+
+    _renderDailyForecast(daily) {
+        if (!this.dailyLabels) return;
+        const count = Math.max(5, Math.min(10, Math.round(Number(this.forecastDays) || 5)));
+        const firstDate = daily && daily.time && daily.time[0];
+        const start = firstDate ? new Date(firstDate + 'T12:00:00') : new Date();
+        const rows = this.dailyLabels.map((_row, i) => {
+            const date = new Date(start);
+            date.setDate(start.getDate() + i + 1);
+            const key = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') +
+                '-' + String(date.getDate()).padStart(2, '0');
+            const index = daily && daily.time ? daily.time.indexOf(key) : -1;
+            const min = index >= 0 && daily.temperature_2m_min ? daily.temperature_2m_min[index] : null;
+            const max = index >= 0 && daily.temperature_2m_max ? daily.temperature_2m_max[index] : null;
+            return {date, key, index, min, max};
+        });
+        const valid = (value) => value !== null && value !== undefined && Number.isFinite(Number(value));
+        const temperatures = rows.slice(0, count).flatMap((row) =>
+            [row.min, row.max].filter(valid).map(Number)
+        );
+        const low = temperatures.length ? Math.min(...temperatures) : 0;
+        const high = temperatures.length ? Math.max(...temperatures) : 0;
+        const range = Math.max(1, high - low);
+        rows.forEach((data, i) => {
+            const row = this.dailyLabels[i];
+            row.row.visible = i < count;
+            row.rain.visible = this.showPrecipitation;
+            row.date = data.key;
+            row.dn.set_text(data.date.toLocaleDateString('de-DE', {weekday: 'short'}));
+            const code = data.index >= 0 && daily.weather_code ? daily.weather_code[data.index] : null;
+            const rain = data.index >= 0 && daily.precipitation_probability_max ?
+                daily.precipitation_probability_max[data.index] : null;
+            const amount = data.index >= 0 && daily.precipitation_sum ?
+                daily.precipitation_sum[data.index] : null;
+            this._setWeatherIcon(row.dic, code);
+            row.rain.set_text(valid(rain) ?
+                Math.round(rain) + '%' + (valid(amount) && Number(amount) > 0 ?
+                    ' · ' + Number(amount).toFixed(1) + ' mm' : '') :
+                'nicht verfügbar');
+            row.dmin.set_text(valid(data.min) ? this._formatTemperature(data.min) : '--');
+            row.dmax.set_text(valid(data.max) ? this._formatTemperature(data.max) : '--');
+            const hasRange = valid(data.min) && valid(data.max);
+            const x = hasRange ? Math.round((Number(data.min) - low) / range * 300) : 0;
+            const width = hasRange ? Math.max(3, Math.round((Number(data.max) - Number(data.min)) / range * 300)) : 0;
+            row.dbarFill.set_position(x, 0);
+            row.dbarFill.set_size(Math.min(width, 300 - x), 8);
+            row.dbarFill.get_children().forEach((part, partIndex) => {
+                const left = Math.round(partIndex * width / 16);
+                const right = Math.round((partIndex + 1) * width / 16);
+                part.set_position(left, 0);
+                part.set_size(right - left, 8);
+            });
+        });
     }
 
     _applyAppearance() {
@@ -677,7 +742,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         if (!this.mainBox) return;
         this.mainBox.set_height(-1);
         const preferredHeight = this.mainBox.get_preferred_height(-1)[1];
-        this._cardHeight = Math.max(CARD_HEIGHT, Math.ceil(preferredHeight) + 64, 820);
+        this._cardHeight = Math.max(CARD_HEIGHT, Math.ceil(preferredHeight) + 12);
         this.card.set_height(this._cardHeight);
         this.background.set_height(this._cardHeight);
         this.mainBox.set_height(this._cardHeight);
@@ -686,9 +751,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.content.set_height(this._cardHeight);
         this.card.queue_relayout();
         this.content.queue_relayout();
-        this.gradientStrips.forEach((strip) => {
-            strip.set_height(this._cardHeight / GRADIENT_STRIP_COUNT);
-        });
+        this.background.queue_repaint();
         this._keepOnScreen();
     }
 
@@ -710,37 +773,31 @@ class TuxWetterDesklet extends Desklet.Desklet {
     }
 
     _updateGradient(theme) {
-        const start = this._hexToRgb(theme[0]);
-        const end = this._hexToRgb(theme[1]);
-        this.gradientStrips.forEach((strip) => {
-            this.background.remove_child(strip);
-            strip.destroy();
-        });
-        this.gradientStrips = [];
-        for (let index = 0; index < GRADIENT_STRIP_COUNT; index++) {
-            const factor = index / (GRADIENT_STRIP_COUNT - 1);
-            const color = [
-                Math.round((start[0] + (end[0] - start[0]) * factor) * 255),
-                Math.round((start[1] + (end[1] - start[1]) * factor) * 255),
-                Math.round((start[2] + (end[2] - start[2]) * factor) * 255)
-            ];
-            const strip = new Clutter.Actor();
-            strip.set_background_color(new Clutter.Color({
-                red: color[0],
-                green: color[1],
-                blue: color[2],
-                alpha: Math.round(this._backgroundAlpha * 255)
-            }));
-            strip.set_height((this._cardHeight || CARD_HEIGHT) / GRADIENT_STRIP_COUNT);
-            strip.set_width(CARD_WIDTH);
-            strip.set_x_expand(true);
-            this.background.add_child(strip);
-            this.gradientStrips.push(strip);
-        }
-        this.background.set_width(CARD_WIDTH);
-        this.background.set_height(this._cardHeight || CARD_HEIGHT);
-        this.background.queue_redraw();
-        this.card.queue_redraw();
+        this._backgroundTheme = theme;
+        this.background.queue_repaint();
+    }
+
+    _drawBackground() {
+        if (!this._backgroundTheme) return;
+        const [width, height] = this.background.get_surface_size();
+        const cr = this.background.get_context();
+        const start = this._hexToRgb(this._backgroundTheme[0]);
+        const end = this._hexToRgb(this._backgroundTheme[1]);
+        const gradient = new Cairo.LinearGradient(0, 0, 0, height);
+        gradient.addColorStopRGBA(0, start[0], start[1], start[2], 1);
+        gradient.addColorStopRGBA(1, end[0], end[1], end[2], 1);
+        const radius = 24;
+        cr.arc(width - radius - 1, radius + 1, radius, -Math.PI / 2, 0);
+        cr.arc(width - radius - 1, height - radius - 1, radius, 0, Math.PI / 2);
+        cr.arc(radius + 1, height - radius - 1, radius, Math.PI / 2, Math.PI);
+        cr.arc(radius + 1, radius + 1, radius, Math.PI, 3 * Math.PI / 2);
+        cr.closePath();
+        cr.setSource(gradient);
+        cr.fillPreserve();
+        cr.setSourceRGBA(1, 1, 1, 0.25);
+        cr.setLineWidth(1);
+        cr.stroke();
+        cr.$dispose();
     }
 
     on_apply_settings_pressed() {
@@ -771,7 +828,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
     _captureAppliedSettings() {
         const keys = [
             'weather-provider', 'color-theme', 'temperature-unit', 'wind-unit',
-            'update-interval', 'opacity', 'desklet-scale', 'compact-mode',
+            'update-interval', 'forecast-days', 'opacity', 'desklet-scale', 'compact-mode',
             'show-humidity', 'show-pressure', 'show-uv-index', 'show-precipitation',
             'show-sunrise-sunset', 'show-air-quality', 'show-pollen', 'show-moon',
             'show-warnings', 'show-temperature-curve'
@@ -1003,32 +1060,66 @@ class TuxWetterDesklet extends Desklet.Desklet {
     }
 
     _checkForUpdate(silentIfCurrent = false) {
+        if (this._updateCheck) return;
         try {
-            const revision = JSON.parse(this._fetchText(UPDATE_API_URL + '?t=' + Date.now())).sha;
-            if (typeof revision !== 'string' || !/^[0-9a-f]{40}$/i.test(revision)) {
-                throw new Error('Ungültige GitHub-Revision');
-            }
-            const releaseUrl = RAW_BASE_URL + revision + '/' + RELEASE_DIRECTORY;
-            const remote = JSON.parse(this._fetchText(releaseUrl + 'metadata.json'));
-            if (remote.uuid !== this.metadata.uuid || !remote.version ||
-                !Number.isFinite(Number(remote.version))) {
-                throw new Error('Ungültige Release-Metadaten');
-            }
-            if (Number(remote.version) <= Number(LOCAL_VERSION)) {
-                if (!silentIfCurrent) this._notify(_('Das Desklet ist aktuell.'));
-                return;
-            }
-
-            this._notify(_('Update verfügbar: Version ') + remote.version);
-            const dialog = new ModalDialog.ConfirmDialog(
-                _('Version %s ist verfügbar. Jetzt installieren?').format(remote.version),
-                () => this._installUpdate(releaseUrl)
-            );
-            dialog.open();
+            this._fetchUpdateText(UPDATE_API_URL + '?t=' + Date.now(), (output) => {
+                const revision = JSON.parse(output).sha;
+                if (typeof revision !== 'string' || !/^[0-9a-f]{40}$/i.test(revision)) {
+                    throw new Error('Ungültige GitHub-Revision');
+                }
+                const releaseUrl = RAW_BASE_URL + revision + '/' + RELEASE_DIRECTORY;
+                this._fetchUpdateText(releaseUrl + 'metadata.json', (metadata) => {
+                    const remote = JSON.parse(metadata);
+                    if (remote.uuid !== this.metadata.uuid || typeof remote.version !== 'string' ||
+                        !/^\d+(\.\d+)*$/.test(remote.version)) {
+                        throw new Error('Ungültige Release-Metadaten');
+                    }
+                    const remoteParts = remote.version.split('.').map(Number);
+                    const localParts = LOCAL_VERSION.split('.').map(Number);
+                    let comparison = 0;
+                    for (let i = 0; i < Math.max(remoteParts.length, localParts.length); i++) {
+                        comparison = (remoteParts[i] || 0) - (localParts[i] || 0);
+                        if (comparison !== 0) break;
+                    }
+                    if (comparison <= 0) {
+                        if (!silentIfCurrent) this._notify(_('Das Desklet ist aktuell.'));
+                        return;
+                    }
+                    this._notify(_('Update verfügbar: Version ') + remote.version);
+                    const dialog = new ModalDialog.ConfirmDialog(
+                        _('Version %s ist verfügbar. Jetzt installieren?').format(remote.version),
+                        () => this._installUpdate(releaseUrl)
+                    );
+                    dialog.open();
+                });
+            });
         } catch (e) {
-            global.logError('TuX-Wetter Update-Prüfung: ' + e);
-            this._notify(_('Update-Prüfung fehlgeschlagen.'));
+            this._updateCheckFailed(e);
         }
+    }
+
+    _fetchUpdateText(url, callback) {
+        const process = Gio.Subprocess.new(
+            ['curl', '-fsSL', '--max-time', '15', url],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
+        );
+        this._updateCheck = process;
+        process.communicate_utf8_async(null, null, (source, result) => {
+            this._updateCheck = null;
+            if (this._removed) return;
+            try {
+                const [, output, error] = source.communicate_utf8_finish(result);
+                if (!source.get_successful()) throw new Error(error || 'Download fehlgeschlagen');
+                callback(output);
+            } catch (e) {
+                this._updateCheckFailed(e);
+            }
+        });
+    }
+
+    _updateCheckFailed(error) {
+        global.logError('TuX-Wetter Update-Prüfung: ' + error);
+        this._notify(_('Update-Prüfung fehlgeschlagen.'));
     }
 
     _installUpdate(releaseUrl) {
@@ -1040,7 +1131,9 @@ class TuxWetterDesklet extends Desklet.Desklet {
                     this.metadata.path,
                     files[i]
                 ]);
-                GLib.file_set_contents(path, contents[i]);
+                if (!GLib.file_set_contents(path, contents[i])) {
+                    throw new Error('Datei konnte nicht geschrieben werden: ' + files[i]);
+                }
             }
             this._notify(_('Update installiert. Cinnamon lädt es beim nächsten Reload.'));
         } catch (e) {
@@ -1049,15 +1142,83 @@ class TuxWetterDesklet extends Desklet.Desklet {
         }
     }
 
-    _getIcon(code) {
-        const icons = {
-            0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️', 48: '🌫️',
-            51: '🌦️', 53: '🌦️', 55: '🌧️', 61: '🌧️', 63: '🌧️', 65: '⛈️',
-            71: '❄️', 73: '❄️', 75: '❄️', 77: '❄️', 80: '🌧️', 81: '⛈️',
-            82: '⛈️', 85: '❄️', 86: '❄️', 95: '⛈️', 96: '⛈️', 99: '⛈️'
-        };
-        const numericCode = Number(code);
-        return icons[numericCode] || '☁️';
+    _createWeatherIcon(width, height) {
+        const area = new St.DrawingArea();
+        area.set_size(width, height);
+        area.weatherCode = null;
+        area.isDay = true;
+        area.connect('repaint', () => this._drawWeatherIcon(area));
+        return area;
+    }
+
+    _setWeatherIcon(area, code, isDay = true) {
+        area.weatherCode = code === null || code === undefined ? null : Number(code);
+        area.isDay = isDay;
+        area.queue_repaint();
+    }
+
+    _drawWeatherIcon(area) {
+        if (area.weatherCode === null) return;
+        const cr = area.get_context();
+        const [width, height] = area.get_surface_size();
+        cr.scale(width / 100, height / 100);
+        const code = area.weatherCode;
+        const cloudy = code !== 0;
+        const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+        const snow = (code >= 71 && code <= 77) || code === 85 || code === 86;
+        const fog = code === 45 || code === 48;
+        if (code <= 2) {
+            cr.setSourceRGBA(1, 0.84, 0.48, 1);
+            if (area.isDay) {
+                cr.arc(cloudy ? 34 : 50, cloudy ? 31 : 48, 21, 0, Math.PI * 2);
+                cr.fill();
+            } else {
+                cr.moveTo(48, 8);
+                cr.curveTo(16, 15, 15, 52, 39, 62);
+                cr.curveTo(53, 68, 67, 63, 72, 53);
+                cr.curveTo(48, 58, 31, 40, 35, 22);
+                cr.curveTo(37, 15, 41, 10, 48, 8);
+                cr.closePath();
+                cr.fill();
+            }
+        }
+        if (cloudy) {
+            const gradient = new Cairo.LinearGradient(0, 30, 0, 78);
+            gradient.addColorStopRGBA(0, 1, 1, 1, 1);
+            gradient.addColorStopRGBA(1, 0.71, 0.78, 0.88, 1);
+            cr.setSource(gradient);
+            cr.moveTo(20, 72);
+            cr.curveTo(6, 72, 7, 51, 24, 48);
+            cr.curveTo(29, 29, 51, 26, 61, 43);
+            cr.curveTo(84, 36, 98, 53, 91, 67);
+            cr.curveTo(89, 72, 83, 74, 77, 74);
+            cr.closePath();
+            cr.fill();
+        }
+        if (rain) {
+            cr.setSourceRGBA(0.35, 0.72, 1, 1);
+            [32, 50, 68].forEach((x) => {
+                cr.moveTo(x, 76);
+                cr.curveTo(x - 5, 83, x - 5, 88, x, 88);
+                cr.curveTo(x + 5, 88, x + 5, 83, x, 76);
+                cr.fill();
+            });
+        } else if (snow) {
+            cr.setSourceRGBA(0.93, 0.96, 1, 1);
+            [32, 50, 68].forEach((x) => {
+                cr.arc(x, 84, 3.5, 0, Math.PI * 2);
+                cr.fill();
+            });
+        } else if (fog) {
+            cr.setSourceRGBA(0.85, 0.9, 1, 0.95);
+            cr.setLineWidth(4);
+            [80, 88].forEach((y) => {
+                cr.moveTo(22, y);
+                cr.lineTo(78, y);
+                cr.stroke();
+            });
+        }
+        cr.$dispose();
     }
 
     _getDesc(code) {
@@ -1084,29 +1245,51 @@ class TuxWetterDesklet extends Desklet.Desklet {
     }
 
     _codeFromSymbol(symbol) {
-        const text = String(symbol || '').replace(/_/g, ' ');
-        return this._codeFromText(text);
+        if (!symbol) return null;
+        const text = String(symbol).toLowerCase();
+        if (text.indexOf('thunder') >= 0) return 95;
+        if (text.indexOf('snow') >= 0 || text.indexOf('sleet') >= 0) return 71;
+        if (text.indexOf('rain') >= 0) return 61;
+        if (text.indexOf('fog') >= 0) return 45;
+        if (text.indexOf('partlycloudy') >= 0) return 2;
+        if (text.indexOf('cloudy') >= 0) return 3;
+        if (text.indexOf('fair') >= 0) return 1;
+        if (text.indexOf('clearsky') >= 0) return 0;
+        return null;
     }
 
     _normalizeMetNorway(data) {
         const series = data.properties.timeseries;
         if (!series || series.length === 0) throw new Error('MET Norway lieferte keine Daten');
-        const values = series.slice(0, 168);
+        const values = series;
         const first = values[0].data.instant.details;
-        const currentSymbol = values[0].data.next_1_hours ?
-            values[0].data.next_1_hours.summary.symbol_code : '';
-        const daily = [];
-        for (let day = 0; day < 7; day++) {
-            const item = values[Math.min(day * 24, values.length - 1)];
-            const details = item.data.instant.details;
-            daily.push({
-                temperature_2m_max: Number(details.air_temperature),
-                temperature_2m_min: Number(details.air_temperature),
-                weather_code: this._codeFromSymbol(item.data.next_1_hours ?
-                    item.data.next_1_hours.summary.symbol_code : ''),
-                precipitation_probability_max: 0
-            });
-        }
+        const symbolFor = (item) => {
+            const forecast = item.data.next_1_hours || item.data.next_6_hours || item.data.next_12_hours;
+            return forecast && forecast.summary ? forecast.summary.symbol_code : null;
+        };
+        const currentSymbol = symbolFor(values[0]);
+        const groups = new Map();
+        values.forEach((item) => {
+            const date = new Date(item.time);
+            if (Number.isNaN(date.getTime())) return;
+            const key = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') +
+                '-' + String(date.getDate()).padStart(2, '0');
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(item);
+        });
+        const daily = Array.from(groups, ([date, items]) => {
+            const temperatures = items.map((item) => item.data.instant.details.air_temperature)
+                .filter((value) => value !== null && value !== undefined && Number.isFinite(Number(value)))
+                .map(Number);
+            const item = items[Math.floor(items.length / 2)];
+            return {
+                date,
+                temperature_2m_max: temperatures.length ? Math.max(...temperatures) : null,
+                temperature_2m_min: temperatures.length ? Math.min(...temperatures) : null,
+                weather_code: this._codeFromSymbol(symbolFor(item)),
+                precipitation_probability_max: null
+            };
+        });
         return {
             current: {
                 temperature_2m: Number(first.air_temperature),
@@ -1114,19 +1297,19 @@ class TuxWetterDesklet extends Desklet.Desklet {
                 apparent_temperature: Number(first.air_temperature),
                 weather_code: this._codeFromSymbol(currentSymbol),
                 wind_speed_10m: Number(first.wind_speed),
-                precipitation_probability: 0,
+                precipitation_probability: null,
                 uv_index: 0,
                 pressure_msl: Number(first.air_pressure_at_sea_level)
             },
             hourly: {
-                temperature_2m: values.slice(0, 6).map((item) =>
+                time: values.map((item) => item.time),
+                temperature_2m: values.map((item) =>
                     Number(item.data.instant.details.air_temperature)
                 ),
-                weather_code: values.slice(0, 6).map((item) => this._codeFromSymbol(
-                    item.data.next_1_hours ? item.data.next_1_hours.summary.symbol_code : ''
-                ))
+                weather_code: values.map((item) => this._codeFromSymbol(symbolFor(item)))
             },
             daily: {
+                time: daily.map((item) => item.date),
                 weather_code: daily.map((item) => item.weather_code),
                 temperature_2m_max: daily.map((item) => item.temperature_2m_max),
                 temperature_2m_min: daily.map((item) => item.temperature_2m_min),
@@ -1140,8 +1323,10 @@ class TuxWetterDesklet extends Desklet.Desklet {
     _normalizeWttr(data) {
         const current = data.current_condition[0];
         const today = data.weather[0];
-        const hourly = today.hourly.slice(0, 6);
-        const weather = data.weather.slice(0, 7);
+        const weather = data.weather;
+        const hourly = weather.flatMap((entry) => entry.hourly.map((hour) => ({
+            ...hour, date: entry.date
+        })));
         return {
             current: {
                 temperature_2m: Number(current.temp_C),
@@ -1149,19 +1334,23 @@ class TuxWetterDesklet extends Desklet.Desklet {
                 apparent_temperature: Number(current.FeelsLikeC),
                 weather_code: this._codeFromText(current.weatherDesc[0].value),
                 wind_speed_10m: Number(current.windspeedKmph),
-                precipitation_probability: Number(current.chanceofrain || 0),
+                precipitation_probability: current.chanceofrain === undefined ? null : Number(current.chanceofrain),
                 uv_index: Number(current.uvIndex || 0),
                 pressure_msl: Number(current.pressure)
             },
             hourly: {
+                time: hourly.map((entry) => entry.date + 'T' +
+                    String(Math.floor(Number(entry.time) / 100)).padStart(2, '0') + ':00'),
                 temperature_2m: hourly.map((entry) => Number(entry.tempC)),
                 weather_code: hourly.map((entry) => this._codeFromText(entry.weatherDesc[0].value))
             },
             daily: {
+                time: weather.map((entry) => entry.date),
                 weather_code: weather.map((entry) => this._codeFromText(entry.hourly[4].weatherDesc[0].value)),
                 temperature_2m_max: weather.map((entry) => Number(entry.maxtempC)),
                 temperature_2m_min: weather.map((entry) => Number(entry.mintempC)),
-                precipitation_probability_max: weather.map((entry) => Number(entry.hourly[4].chanceofrain || 0)),
+                precipitation_probability_max: weather.map((entry) =>
+                    entry.hourly[4].chanceofrain === undefined ? null : Number(entry.hourly[4].chanceofrain)),
                 sunrise: [today.astronomy[0].sunrise],
                 sunset: [today.astronomy[0].sunset]
             }
@@ -1180,7 +1369,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
             } else if (this.weatherProvider === 'met-no') {
                 cmd = `curl -s -A "TuX-Wetter/1.3" "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${latitude}&lon=${longitude}"`;
             } else {
-                cmd = `curl -s "https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,precipitation_probability,uv_index,pressure_msl&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=7"`;
+                cmd = `curl -s "https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,precipitation_probability,uv_index,pressure_msl&hourly=temperature_2m,weather_code,is_day,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset&timezone=auto&forecast_days=11"`;
             }
             const process = Gio.Subprocess.new(
                 ['sh', '-c', cmd],
@@ -1227,11 +1416,12 @@ class TuxWetterDesklet extends Desklet.Desklet {
                 'Wind: ' + this._windArrow(c.wind_direction_10m) + ' ' +
                 this._formatWind(c.wind_speed_10m)
             );
-            this.rainLabel.set_text('Regen: ' + Math.round(c.precipitation_probability) + '%');
+            this.rainLabel.set_text('Regen: ' + (c.precipitation_probability == null ?
+                '--' : Math.round(c.precipitation_probability) + '%'));
             this.humidLabel.set_text('Feuchte: ' + c.relative_humidity_2m + '%');
             this.pressureLabel.set_text('Druck: ' + Math.round(c.pressure_msl || 0) + ' hPa');
             this.feelsLabel.set_text('gefühlt ' + this._formatTemperature(c.apparent_temperature));
-            this.currentIcon.set_text(this._getIcon(c.weather_code));
+            this._setWeatherIcon(this.currentIcon, c.weather_code, c.is_day !== 0);
             this.uvLabel.set_text('☀ UV-Index: ' + Math.round(c.uv_index));
             if (air && air.current) {
                 this.airLabel.set_text('Luftqualität: ' + Math.round(air.current.european_aqi));
@@ -1305,13 +1495,22 @@ class TuxWetterDesklet extends Desklet.Desklet {
 
             if (j.hourly && j.hourly.temperature_2m && j.hourly.weather_code) {
                 this.hourlyData = j.hourly;
+                this.rainNowLabel.set_text('Regenwahrscheinlichkeit: --');
                 const now = new Date();
-                const idx = now.getHours();
-                for (let i = 0; i < 8; i++) {
+                const reference = c.time && !/[zZ]|[+-]\d\d:\d\d$/.test(c.time) ?
+                    new Date(c.time) : now;
+                reference.setMinutes(0, 0, 0);
+                let idx = j.hourly.time ? j.hourly.time.findIndex((value) =>
+                    new Date(value).getTime() >= reference.getTime()
+                ) : 0;
+                if (idx < 0) idx = j.hourly.temperature_2m.length;
+                for (let i = 0; i < this.hourlyLabels.length; i++) {
                     const h = idx + i;
                     if (h < j.hourly.temperature_2m.length) {
-                        this.hourlyLabels[i].t.set_text((h % 24).toString().padStart(2, '0') + ':00');
-                        this.hourlyLabels[i].ic.set_text(this._getIcon(j.hourly.weather_code[h]));
+                        const hour = j.hourly.time ? new Date(j.hourly.time[h]).getHours() : h % 24;
+                        this.hourlyLabels[i].t.set_text(String(hour).padStart(2, '0') + ':00');
+                        this._setWeatherIcon(this.hourlyLabels[i].ic, j.hourly.weather_code[h],
+                            !j.hourly.is_day || j.hourly.is_day[h] !== 0);
                         this.hourlyLabels[i].te.set_text(this._formatTemperature(j.hourly.temperature_2m[h]));
                         if (i === 0 && j.hourly.precipitation_probability) {
                             this.rainNowLabel.set_text(
@@ -1319,26 +1518,16 @@ class TuxWetterDesklet extends Desklet.Desklet {
                                 Math.round(j.hourly.precipitation_probability[h]) + '%'
                             );
                         }
+                    } else {
+                        this.hourlyLabels[i].t.set_text('--:--');
+                        this._setWeatherIcon(this.hourlyLabels[i].ic, null);
+                        this.hourlyLabels[i].te.set_text('--');
                     }
                 }
             }
 
-            if (j.daily && j.daily.weather_code) {
-                for (let i = 0; i < this.dailyLabels.length; i++) {
-                    if (i < j.daily.weather_code.length) {
-                        const pct = j.daily.precipitation_probability_max[i] || 0;
-                        this.dailyLabels[i].dic.set_text(this._getIcon(j.daily.weather_code[i]));
-                        this.dailyLabels[i].rain.set_text(Math.round(pct) + '%');
-                        this.dailyLabels[i].dmin.set_text(this._formatTemperature(j.daily.temperature_2m_min[i]));
-                        this.dailyLabels[i].dmax.set_text(this._formatTemperature(j.daily.temperature_2m_max[i]));
-                        this.dailyLabels[i].dbarFill.set_width(
-                            pct > 0 ? Math.max(5, Math.round(140 * pct / 100)) : 0
-                        );
-                        this.dailyLabels[i].dbarFill.set_height(32);
-                        this.dailyLabels[i].dbarFill.set_x(0);
-                    }
-                }
-            }
+            this.dailyData = j.daily;
+            this._renderDailyForecast(this.dailyData);
             const updated = new Date();
             this.lastUpdatedLabel.set_text(
                 'Zuletzt aktualisiert: ' +
@@ -1367,6 +1556,11 @@ class TuxWetterDesklet extends Desklet.Desklet {
     }
 
     on_desklet_removed() {
+        this._removed = true;
+        if (this._updateCheck) {
+            this._updateCheck.force_exit();
+            this._updateCheck = null;
+        }
         this._draggable.inhibit = true;
         if (this._deskletLockChangedId) {
             global.settings.disconnect(this._deskletLockChangedId);
