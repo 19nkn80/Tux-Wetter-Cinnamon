@@ -86,6 +86,15 @@
     "units": "Minuten",
     "description": "Aktualisierungsintervall"
   },
+  "forecast-days": {
+    "type": "spinbutton",
+    "default": 5,
+    "min": 5,
+    "max": 10,
+    "step": 1,
+    "units": "Tage",
+    "description": "Anzahl der Vorschautage (ab morgen)"
+  },
   "refresh-now": {
     "type": "button",
     "description": "Wetterdaten jetzt aktualisieren",

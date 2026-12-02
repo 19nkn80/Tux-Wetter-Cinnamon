@@ -7,6 +7,13 @@ Wetterwarnungen sowie optionale Luftqualitäts-, Pollen- und Monddaten.
 **TuX-Wetter 0.x ist ein Fork von Tux-Wetter-KDE von
 [Mastertac](https://github.com/Mastertac2000/tux-wetter/releases).**
 
+## Version 0.6
+
+- Überarbeitetes Layout mit gezeichneten Wettersymbolen und Temperaturbalken.
+- Vorschau für fünf bis zehn Tage, in den Optionen einstellbar.
+- Direkte, asynchrone Updateprüfung beim Start.
+- Temperaturanzeige direkt am Desklet zwischen Celsius und Fahrenheit umschaltbar.
+
 ## Version 0.5
 
 - Einheitliche Schriftgröße im Versionshinweis und Link zu Mastertac.
@@ -22,9 +29,9 @@ Wetterwarnungen sowie optionale Luftqualitäts-, Pollen- und Monddaten.
 ## Voraussetzungen
 
 - Linux mit **Cinnamon 6.6.x bis 6.8.x**
-- getestet mit **Linux Mint 22.3** (Cinnamon 6.6.9) und LMDE 7
-- Cinnamon 6.8 ist in den Metadaten eingetragen; der Betrieb unter Linux Mint 27
-  mit Cinnamon 6.8.4 ist noch nicht bestätigt
+- Version 0.6 lokal mit **Linux Mint 27** und **Cinnamon 6.8.4** getestet
+- frühere Versionen getestet mit **Linux Mint 22.3** (Cinnamon 6.6.9) und LMDE 7;
+  Version 0.6 wurde dort noch nicht getestet
 - funktionierendes Internet
 - `curl`
 - ein Wetterdienst ohne Registrierung:
@@ -51,7 +58,7 @@ sudo apt install curl
 
 ## Installation über die Cinnamon-Oberfläche
 
-1. Lade [`Tux-Wetter-Cinnamon-0.5.zip`](latest-release/Tux-Wetter-Cinnamon-0.5.zip) herunter.
+1. Lade [`Tux-Wetter-Cinnamon-0.6.zip`](latest-release/Tux-Wetter-Cinnamon-0.6.zip) herunter.
 2. Öffne **Systemeinstellungen → Desklets**.
 3. Öffne das Menü **Hinzufügen** beziehungsweise **Aus Datei installieren**.
 4. Wähle die ZIP-Datei aus.
@@ -68,7 +75,7 @@ Wenn deine Cinnamon-Version keinen Dateiimport anbietet:
 
 ```bash
 mkdir -p ~/.local/share/cinnamon/desklets
-unzip -o Tux-Wetter-Cinnamon-0.5.zip -d ~/.local/share/cinnamon/desklets
+unzip -o Tux-Wetter-Cinnamon-0.6.zip -d ~/.local/share/cinnamon/desklets
 ```
 
 Danach **Systemeinstellungen → Desklets** öffnen, TuX-Wetter aktivieren und
@@ -81,8 +88,9 @@ auf dem Desktop platzieren.
    `Breitengrad,Längengrad` ein.
 3. Speichere mehrere Orte in der Ortsliste.
 4. Wähle den Wetterdienst und das Farbthema.
-5. Klicke unten auf **Speichern und übernehmen**.
-6. Mit **Abbrechen** werden die zuletzt übernommenen Einstellungen
+5. Wähle unter **Anzahl der Vorschautage** zwischen fünf und zehn Tagen.
+6. Klicke unten auf **Speichern und übernehmen**.
+7. Mit **Abbrechen** werden die zuletzt übernommenen Einstellungen
    wiederhergestellt.
 
 Die Pfeile neben dem Ortsnamen wechseln zwischen gespeicherten Orten.
@@ -91,14 +99,14 @@ Zusätzlich funktionieren Mausrad und rechte Maustaste am Desklet.
 ## Funktionen
 
 - aktuelle Temperatur, Gefühlte Temperatur und Wetterbeschreibung
-- sechs Stundenwerte und fünf Tageswerte
+- sechs Stundenwerte und fünf bis zehn einstellbare Tageswerte ab morgen
 - Windrichtung, Windgeschwindigkeit, Feuchtigkeit, Druck und UV-Index
 - Regenwahrscheinlichkeit und Sonnenaufgang/-untergang
 - mehrere Orte mit schneller Umschaltung
 - Open-Meteo, wttr.in und MET Norway / yr.no
 - DWD- und GeoSphere-Austria-Warnungen
 - Luftqualität, Pollen und Mondphase/-zeiten
-- native Clutter-Farbflächen ohne HTML, CSS-Gradienten oder Cairo
+- native Cinnamon-Darstellung mit gezeichneten Wetter- und Temperaturgrafiken
 - skalierbare Kartengröße und einstellbare Hintergrunddeckkraft
 
 ## Aktualisierung
@@ -112,17 +120,19 @@ geladen. Die ZIP-Datei in diesem Ordner enthält die jeweilige Versionsnummer.
 Cinnamon muss anschließend neu geladen werden.
 
 Beim Start prüft das Desklet automatisch, ob auf GitHub eine neuere Version
-vorliegt. Die aktuell installierte Version wird oben im Desklet angezeigt.
+vorliegt. Die Prüfung erfolgt direkt und asynchron mit einer aktuellen
+Abfrage; bei einer neueren Version erscheint der Installationsdialog.
+Die aktuell installierte Version wird im Desklet angezeigt.
 Version 0.4 verwendet noch den alten Updatezweig und muss einmalig manuell auf
-Version 0.5 aktualisiert werden. Wenn die Aktualisierung nicht funktioniert,
+Version 0.6 aktualisiert werden. Wenn die Aktualisierung nicht funktioniert,
 installiere das aktuelle ZIP ebenfalls manuell. Persönliche
 Desklet-Einstellungen bleiben dabei erhalten:
 
 ```bash
-curl -fL https://github.com/19nkn80/Tux-Wetter-Cinnamon/raw/refs/heads/Mint-27-Cinnamon-6.8.4/latest-release/Tux-Wetter-Cinnamon-0.5.zip \
-  -o /tmp/Tux-Wetter-Cinnamon-0.5.zip
+curl -fL https://github.com/19nkn80/Tux-Wetter-Cinnamon/raw/refs/heads/Mint-27-Cinnamon-6.8.4/latest-release/Tux-Wetter-Cinnamon-0.6.zip \
+  -o /tmp/Tux-Wetter-Cinnamon-0.6.zip
 mkdir -p ~/.local/share/cinnamon/desklets/tux-wetter@cinnamon-desklet
-unzip -o /tmp/Tux-Wetter-Cinnamon-0.5.zip -d ~/.local/share/cinnamon/desklets
+unzip -o /tmp/Tux-Wetter-Cinnamon-0.6.zip -d ~/.local/share/cinnamon/desklets
 cinnamon --replace &
 ```
 
@@ -156,13 +166,14 @@ Cinnamon-Fehler ansehen:
 journalctl --user -b --no-pager | grep -i cinnamon
 ```
 
-### Die 5-Tage-Übersicht zeigt falsche Wetterwerte oder Wochentage
+### Die Tagesübersicht zeigt fehlende Wetterwerte oder Wochentage
 
-Die Liste enthält nur die fünf Tage ab morgen. „Heute“ steht bereits im
-aktuellen Wetterbereich oben im Desklet. Die Wochentage werden anhand des
-Systemdatums berechnet. Prüfe, ob die Versionsanzeige **TuX-Wetter 0.5**
-meldet. Lade Cinnamon neu, falls die Anzeige nach der Aktualisierung noch
-veraltet aussieht.
+Die Liste enthält fünf bis zehn Tage ab morgen. „Heute“ steht bereits im
+aktuellen Wetterbereich oben im Desklet. Open-Meteo stellt bis zu zehn
+Vorschautage bereit. Andere Wetterdienste können weniger Daten liefern;
+fehlende Tage werden als „nicht verfügbar“ angezeigt. Die Wochentage werden
+anhand des Systemdatums berechnet. Lade Cinnamon neu, falls die Anzeige nach
+der Aktualisierung noch veraltet aussieht.
 
 ### Die Updateprüfung findet kein Update oder das Update schlägt fehl
 
