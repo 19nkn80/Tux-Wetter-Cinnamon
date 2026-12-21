@@ -12,7 +12,7 @@ const Cairo = imports.cairo;
 const REPOSITORY = '19nkn80/Tux-Wetter-Cinnamon';
 const UPDATE_BRANCH = 'main';
 const RAW_BASE_URL = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + UPDATE_BRANCH + '/latest-release/';
-const LOCAL_VERSION = '0.6';
+const LOCAL_VERSION = '0.7';
 const CARD_WIDTH = 760;
 const CARD_HEIGHT = 730;
 
