@@ -93,8 +93,8 @@ auf dem Desktop platzieren.
 7. Mit **Abbrechen** werden die zuletzt übernommenen Einstellungen
    wiederhergestellt.
 
-Die Pfeile neben dem Ortsnamen wechseln zwischen gespeicherten Orten.
-Zusätzlich funktionieren Mausrad und rechte Maustaste am Desklet.
+Die Pfeile neben dem Ortsnamen und das Mausrad am Desklet wechseln zwischen
+gespeicherten Orten.
 
 ## Funktionen
 
@@ -106,6 +106,8 @@ Zusätzlich funktionieren Mausrad und rechte Maustaste am Desklet.
 - Open-Meteo, wttr.in und MET Norway / yr.no
 - DWD- und GeoSphere-Austria-Warnungen
 - Luftqualität, Pollen und Mondphase/-zeiten
+- **Werte kopieren** im Kontextmenü öffnet eine Checkbox-Auswahl für Temperatur,
+  Wetterbeschreibung, Wind, Feuchtigkeit und Mond
 - native Cinnamon-Darstellung mit gezeichneten Wetter- und Temperaturgrafiken
 - skalierbare Kartengröße und einstellbare Hintergrunddeckkraft
 
@@ -115,7 +117,7 @@ Zusätzlich funktionieren Mausrad und rechte Maustaste am Desklet.
 In den Optionen gibt es zusätzlich **Auf Updates prüfen**. Wenn GitHub eine
 höhere Version meldet, erscheint zuerst ein Hinweis und danach ein Dialog mit
 **Updaten** und **Abbrechen**. Beim Updaten werden die drei Desklet-Dateien
-aus dem Ordner `latest-release` des GitHub-Zweigs `Mint-27-Cinnamon-6.8.4`
+aus dem Ordner `latest-release` des GitHub-Zweigs `main`
 geladen. Die ZIP-Datei in diesem Ordner enthält die jeweilige Versionsnummer.
 Cinnamon muss anschließend neu geladen werden.
 
@@ -123,18 +125,26 @@ Beim Start prüft das Desklet automatisch, ob auf GitHub eine neuere Version
 vorliegt. Die Prüfung erfolgt direkt und asynchron mit einer aktuellen
 Abfrage; bei einer neueren Version erscheint der Installationsdialog.
 Die aktuell installierte Version wird im Desklet angezeigt.
-Version 0.4 verwendet noch den alten Updatezweig und muss einmalig manuell auf
-Version 0.6 aktualisiert werden. Wenn die Aktualisierung nicht funktioniert,
-installiere das aktuelle ZIP ebenfalls manuell. Persönliche
-Desklet-Einstellungen bleiben dabei erhalten:
+
+### Einmalige Aktualisierung für Version 0.6
+
+Version 0.6 verweist noch auf den alten Updatezweig. Führe diesen Befehl
+einmalig im Terminal aus, um das aktuelle 0.6-Paket mit dem neuen Updater zu
+installieren. Die Desklet-Einstellungen bleiben erhalten:
 
 ```bash
-curl -fL https://github.com/19nkn80/Tux-Wetter-Cinnamon/raw/refs/heads/Mint-27-Cinnamon-6.8.4/latest-release/Tux-Wetter-Cinnamon-0.6.zip \
-  -o /tmp/Tux-Wetter-Cinnamon-0.6.zip
-mkdir -p ~/.local/share/cinnamon/desklets/tux-wetter@cinnamon-desklet
-unzip -o /tmp/Tux-Wetter-Cinnamon-0.6.zip -d ~/.local/share/cinnamon/desklets
-cinnamon --replace &
+set -eu
+zip_file="$(mktemp)"
+trap 'rm -f "$zip_file"' EXIT
+curl -fL https://raw.githubusercontent.com/19nkn80/Tux-Wetter-Cinnamon/main/latest-release/Tux-Wetter-Cinnamon-0.6.zip \
+  -o "$zip_file"
+mkdir -p "$HOME/.local/share/cinnamon/desklets"
+unzip -o "$zip_file" -d "$HOME/.local/share/cinnamon/desklets"
+gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon \
+  --method org.Cinnamon.ReloadXlet tux-wetter@cinnamon-desklet DESKLET
 ```
+
+Anschließend laufen Updates über den `main`-Zweig.
 
 ## Fehlerbehebung
 

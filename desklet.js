@@ -6,10 +6,11 @@ const GLib = imports.gi.GLib;
 const Main = imports.ui.main;
 const ModalDialog = imports.ui.modalDialog;
 const Settings = imports.ui.settings;
+const CheckBox = imports.ui.checkBox;
 const Cairo = imports.cairo;
 
 const REPOSITORY = '19nkn80/Tux-Wetter-Cinnamon';
-const UPDATE_BRANCH = 'Mint-27-Cinnamon-6.8.4';
+const UPDATE_BRANCH = 'main';
 const RAW_BASE_URL = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + UPDATE_BRANCH + '/latest-release/';
 const LOCAL_VERSION = '0.6';
 const CARD_WIDTH = 760;
@@ -55,7 +56,8 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.showTemperatureCurve = true;
         this.compactMode = false;
         this.textColor = '#ffffff';
-        this.bgColor = '#16161d';
+        this.warningColorType = 'palette-red';
+        this.warningColorCustom = '#b42d32';
         this.opacity = 92;
         this.scalePercent = 72;
         this.settings = new Settings.DeskletSettings(this, this.metadata.uuid, desklet_id);
@@ -80,7 +82,8 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.settings.bind('show-temperature-curve', 'showTemperatureCurve', this._onSettingsChanged.bind(this));
         this.settings.bind('compact-mode', 'compactMode', this._onSettingsChanged.bind(this));
         this.settings.bind('text-color', 'textColor', this._onSettingsChanged.bind(this));
-        this.settings.bind('bg-color', 'bgColor', this._onSettingsChanged.bind(this));
+        this.settings.bind('warning-color-type', 'warningColorType', this._onSettingsChanged.bind(this));
+        this.settings.bind('warning-color-custom', 'warningColorCustom', this._onSettingsChanged.bind(this));
         this.settings.bind('opacity', 'opacity', this._onSettingsChanged.bind(this));
         this.settings.bind('desklet-scale', 'scalePercent', this._onSettingsChanged.bind(this));
         this._normalizeColorThemeSetting();
@@ -109,17 +112,18 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.card.add_child(this.mainBox);
 
         const titleBox = new St.BoxLayout({vertical: false, style: 'margin-bottom: 12px;'});
-        this.locationLabel = new St.Label({text: 'Lüchow', style: 'font-size: 36px; font-weight: 600; color: #fff;'});
-        this.locationLabel.set_x_expand(true);
-        titleBox.add(this.locationLabel);
-        const locationControls = new St.BoxLayout({vertical: false});
-        this.previousLocationButton = new St.Button({label: '‹', style: 'font-size: 26px; color: #ffffff; padding: 0 8px;'});
+        this.previousLocationButton = new St.Button({label: '‹', style: 'font-size: 34px; color: #ffffff; padding: 0 8px;'});
         this.previousLocationButton.connect('button-press-event', () => {
             this._cycleLocation(-1);
             return Clutter.EVENT_STOP;
         });
-        locationControls.add(this.previousLocationButton);
-        this.nextLocationButton = new St.Button({label: '›', style: 'font-size: 26px; color: #ffffff; padding: 0 8px;'});
+        titleBox.add(this.previousLocationButton);
+        this.locationLabel = new St.Label({text: 'Lüchow', style: 'font-size: 36px; font-weight: 600; color: #fff;'});
+        this.locationLabel.set_x_expand(true);
+        this.locationLabel.set_x_align(Clutter.ActorAlign.CENTER);
+        titleBox.add(this.locationLabel);
+        const locationControls = new St.BoxLayout({vertical: false});
+        this.nextLocationButton = new St.Button({label: '›', style: 'font-size: 34px; color: #ffffff; padding: 0 8px;'});
         this.nextLocationButton.connect('button-press-event', () => {
             this._cycleLocation(1);
             return Clutter.EVENT_STOP;
@@ -388,14 +392,8 @@ class TuxWetterDesklet extends Desklet.Desklet {
             if (direction === Clutter.ScrollDirection.DOWN) this._cycleLocation(1);
             return Clutter.EVENT_STOP;
         });
-        this.card.connect('button-press-event', (_actor, event) => {
-            if (event.get_button() === 3) {
-                this._cycleLocation(1);
-                return Clutter.EVENT_STOP;
-            }
-            return Clutter.EVENT_PROPAGATE;
-        });
         this.setHeader(_('TuX-Wetter'));
+        this._menu.addAction(_('Werte kopieren'), () => this._showCopyValuesDialog());
         this._menu.addAction(_('Nach GitHub-Updates suchen'), () => this._checkForUpdate());
         this._menu.addAction(_('GitHub-Projekt öffnen'), () => {
             imports.misc.util.spawnCommandLine('xdg-open https://github.com/' + REPOSITORY);
@@ -404,12 +402,14 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this._settingsTimeout = 0;
         this._settingsProcess = 0;
         this._locationFetchTimeout = 0;
+        this._locationWarningTimeout = 0;
         this._updateCheck = null;
         this._removed = false;
         this._lockAnimationTimeout = 0;
         this._isLocked = false;
         this._locationIndex = -1;
         this._captureAppliedSettings();
+        this._applyWarningColor();
     }
 
     _onSettingsChanged() {
@@ -441,6 +441,7 @@ class TuxWetterDesklet extends Desklet.Desklet {
             this.curveArea.visible = false;
         }
         this._applyAppearance();
+        this._applyWarningColor();
         GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._fitCardToContent();
             return false;
@@ -482,8 +483,20 @@ class TuxWetterDesklet extends Desklet.Desklet {
     _cycleLocation(step) {
         const entries = this._getSavedLocationEntries();
         if (entries.length < 2) {
-            this._notify(_('Bitte mindestens zwei Orte speichern.'));
+            if (this._locationWarningTimeout) {
+                GLib.source_remove(this._locationWarningTimeout);
+            } else {
+                this._notify(_('Bitte mindestens zwei Orte speichern.'));
+            }
+            this._locationWarningTimeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
+                this._locationWarningTimeout = 0;
+                return false;
+            });
             return;
+        }
+        if (this._locationWarningTimeout) {
+            GLib.source_remove(this._locationWarningTimeout);
+            this._locationWarningTimeout = 0;
         }
         let current = this._locationIndex;
         if (current < 0 || current >= entries.length) {
@@ -534,6 +547,62 @@ class TuxWetterDesklet extends Desklet.Desklet {
             : Object.keys(labels).find((key) => labels[key] === storedValue) || 'nacht';
         this.colorTheme = selectedTheme;
         return themes[selectedTheme];
+    }
+
+    _getWarningColor() {
+        const palette = {
+            'palette-red': '#b42d32',
+            'palette-orange': '#d97706',
+            'palette-yellow': '#fbbf24',
+            'palette-green': '#10b981',
+            'palette-blue': '#3b82f6',
+            'palette-purple': '#8b5cf6',
+            'palette-pink': '#ec4899',
+            'palette-brown': '#92400e',
+            'palette-gray': '#6b7280',
+            'palette-darkgray': '#374151',
+            'palette-crimson': '#dc2626',
+            'palette-copper': '#b45309',
+            'palette-mint': '#6ee7b7',
+            'palette-teal': '#14b8a6',
+            'palette-indigo': '#6366f1',
+            'palette-magenta': '#d946ef',
+            'palette-coral': '#ff6b6b',
+            'palette-peach': '#ffb366',
+            'palette-lavender': '#c084fc',
+            'palette-emerald': '#1db584'
+        };
+        
+        let type = this.warningColorType || 'palette-red';
+        const customColor = this.warningColorCustom || '#b42d32';
+        
+        if (type === 'custom') {
+            return this._normalizeColorFormat(customColor);
+        }
+        
+        // Fallback: If custom color differs from default palette-red AND it's not a palette color, use custom
+        const normalizedCustom = this._normalizeColorFormat(customColor);
+        if (normalizedCustom && normalizedCustom !== '#b42d32' && !palette[type]) {
+            return normalizedCustom;
+        }
+        
+        return palette[type] || palette['palette-red'];
+    }
+
+    _normalizeColorFormat(color) {
+        if (!color) return '#b42d32';
+        
+        if (color.startsWith('#')) return color;
+        
+        const rgbMatch = color.match(/rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/);
+        if (rgbMatch) {
+            const r = parseInt(rgbMatch[1], 10).toString(16).padStart(2, '0');
+            const g = parseInt(rgbMatch[2], 10).toString(16).padStart(2, '0');
+            const b = parseInt(rgbMatch[3], 10).toString(16).padStart(2, '0');
+            return `#${r}${g}${b}`;
+        }
+        
+        return '#b42d32';
     }
 
     _normalizeWeatherProviderSetting() {
@@ -637,7 +706,92 @@ class TuxWetterDesklet extends Desklet.Desklet {
         this.background.opacity = Math.round(this._backgroundAlpha * 255);
         this.card.set_style('background-color: transparent;');
         this._updateGradient(theme);
+        this._applyTextColor();
         this._keepOnScreen();
+    }
+
+    _applyTextColor() {
+        const color = this.textColor || '#ffffff';
+        const colorRgb = this.textColor ? this.textColor : '#ffffff';
+        
+        if (!this.locationLabel) return;
+        
+        const replaceColor = (style) => {
+            if (!style) return `color: ${colorRgb};`;
+            return style.replace(/color:\s*#[a-fA-F0-9]{3,8}|color:\s*rgba?\([^)]+\)/g, `color: ${colorRgb}`);
+        };
+        
+        this.locationLabel.set_style(replaceColor(this.locationLabel.get_style()));
+        this.previousLocationButton.set_style(replaceColor(this.previousLocationButton.get_style()));
+        this.nextLocationButton.set_style(replaceColor(this.nextLocationButton.get_style()));
+        this.tempLabel.set_style(replaceColor(this.tempLabel.get_style()));
+        this.windLabel.set_style(replaceColor(this.windLabel.get_style()));
+        this.rainLabel.set_style(replaceColor(this.rainLabel.get_style()));
+        this.humidLabel.set_style(replaceColor(this.humidLabel.get_style()));
+        this.descLabel.set_style(replaceColor(this.descLabel.get_style()));
+        this.pressureLabel.set_style(replaceColor(this.pressureLabel.get_style()));
+        this.feelsLabel.set_style(replaceColor(this.feelsLabel.get_style()));
+        this.todayRangeLabel.set_style(replaceColor(this.todayRangeLabel.get_style()));
+        this.sunriseLabel.set_style(replaceColor(this.sunriseLabel.get_style()));
+        this.sunsetLabel.set_style(replaceColor(this.sunsetLabel.get_style()));
+        this.uvLabel.set_style(replaceColor(this.uvLabel.get_style()));
+        this.moonLabel.set_style(replaceColor(this.moonLabel.get_style()));
+        this.airLabel.set_style(replaceColor(this.airLabel.get_style()));
+        this.pollenLabel.set_style(replaceColor(this.pollenLabel.get_style()));
+        this.rainNowLabel.set_style(replaceColor(this.rainNowLabel.get_style()));
+        this.warningLabel.set_style(replaceColor(this.warningLabel.get_style()));
+        this.curveLabel.set_style(replaceColor(this.curveLabel.get_style()));
+        this.providerLabel.set_style(replaceColor(this.providerLabel.get_style()));
+        this.versionLabel.set_style(replaceColor(this.versionLabel.get_style()));
+        this.forkLabel.set_style(replaceColor(this.forkLabel.get_style()));
+        this.lastUpdatedLabel.set_style(replaceColor(this.lastUpdatedLabel.get_style()));
+        this.refreshButton.set_style(replaceColor(this.refreshButton.get_style()));
+        this.settingsButton.set_style(replaceColor(this.settingsButton.get_style()));
+        
+        if (this.celsiusButton && this.fahrenheitButton) {
+            const fahrenheit = this._isFahrenheit();
+            const active = `font-size: 15px; color: ${colorRgb}; padding: 3px 9px; border-radius: 5px; background-color: rgba(255,255,255,0.2);`;
+            const inactive = `font-size: 15px; color: rgba(255,255,255,0.65); padding: 3px 9px;`;
+            this.celsiusButton.set_style(fahrenheit ? inactive : active);
+            this.fahrenheitButton.set_style(fahrenheit ? active : inactive);
+        }
+        
+        if (this.hourlyLabels) {
+            for (const label of this.hourlyLabels) {
+                if (label.t) label.t.set_style(replaceColor(label.t.get_style()));
+                if (label.te) label.te.set_style(replaceColor(label.te.get_style()));
+            }
+        }
+        
+        if (this.dailyLabels) {
+            for (const label of this.dailyLabels) {
+                if (label.dn) label.dn.set_style(replaceColor(label.dn.get_style()));
+                if (label.rain) label.rain.set_style(replaceColor(label.rain.get_style()));
+                if (label.dmin) label.dmin.set_style(replaceColor(label.dmin.get_style()));
+                if (label.dmax) label.dmax.set_style(replaceColor(label.dmax.get_style()));
+            }
+        }
+    }
+
+    _applyWarningColor() {
+        if (!this.warningLabel) {
+            return;
+        }
+        
+        try {
+            const warningColor = this._getWarningColor();
+            if (!warningColor) return;
+            
+            const hex = String(warningColor).replace('#', '');
+            const r = parseInt(hex.substring(0, 2), 16);
+            const g = parseInt(hex.substring(2, 4), 16);
+            const b = parseInt(hex.substring(4, 6), 16);
+            const rgbaColor = `rgba(${r}, ${g}, ${b}, 0.75)`;
+            
+            this.warningLabel.set_style(`font-size: 18px; color: #fff; background-color: ${rgbaColor}; padding: 5px 10px; margin-bottom: 7px;`);
+        } catch (e) {
+            global.logError('TuX-Wetter: Fehler beim Setzen der Warnung-Farbe:', e);
+        }
     }
 
     _fitCardToContent() {
@@ -704,13 +858,22 @@ class TuxWetterDesklet extends Desklet.Desklet {
 
     on_apply_settings_pressed() {
         this.colorTheme = this.settings.getValue('color-theme') || this.colorTheme;
+        this.warningColorType = this.settings.getValue('warning-color-type') || this.warningColorType;
+        this.warningColorCustom = this.settings.getValue('warning-color-custom') || this.warningColorCustom;
         this.weatherProvider = this._normalizeWeatherProviderSetting();
         this._applyAppearance();
+        this._applyWarningColor();
         this._fetchData();
     }
 
     on_check_update_pressed() {
         this._checkForUpdate();
+    }
+
+    on_test_warning_pressed() {
+        this.warningLabel.set_text('⚠ TEST-WARNUNG: Diese Farbe sollte sich ändern, wenn Sie die Einstellung ändern!');
+        this.warningLabel.visible = true;
+        this._applyWarningColor();
     }
 
     on_save_settings_pressed() {
@@ -733,7 +896,8 @@ class TuxWetterDesklet extends Desklet.Desklet {
             'update-interval', 'forecast-days', 'opacity', 'desklet-scale', 'compact-mode',
             'show-humidity', 'show-pressure', 'show-uv-index', 'show-precipitation',
             'show-sunrise-sunset', 'show-air-quality', 'show-pollen', 'show-moon',
-            'show-warnings', 'show-temperature-curve'
+            'show-warnings', 'show-temperature-curve', 'text-color', 'warning-color-type',
+            'warning-color-custom'
         ];
         this._appliedSettings = {};
         keys.forEach((key) => {
@@ -940,6 +1104,65 @@ class TuxWetterDesklet extends Desklet.Desklet {
 
     _notify(message) {
         Main.notify('TuX-Wetter', message);
+    }
+
+    _showCopyValuesDialog() {
+        const values = [
+            {
+                label: _('Temp'),
+                getValue: () => this.tempLabel.get_text() + (this._isFahrenheit() ? 'F' : 'C')
+            },
+            {label: _('Wolken'), getValue: () => this.descLabel.get_text()},
+            {
+                label: _('Wind'),
+                getValue: () => this.windLabel.get_text().replace(/^≋\s*/, '')
+            },
+            {
+                label: _('Feuchte'),
+                getValue: () => this.humidLabel.get_text().replace(/^💧\s*/, '')
+            },
+            {
+                label: _('Mond'),
+                getValue: () => this.moonLabel.get_text().replace(/^🌙\s*(?:Mond:\s*)?/, '')
+            }
+        ];
+        const dialog = new ModalDialog.ModalDialog();
+        const content = new St.BoxLayout({vertical: true, style: 'spacing: 8px;'});
+        content.add_child(new St.Label({
+            text: _('Wähle die Werte aus, die kopiert werden sollen:')
+        }));
+        values.forEach((value) => {
+            value.checkBox = new CheckBox.CheckBox(value.label);
+            value.checkBox.checked = true;
+            content.add_child(value.checkBox);
+        });
+        dialog.contentLayout.add_child(content);
+        dialog.setButtons([
+            {
+                label: _('Abbrechen'),
+                action: () => dialog.destroy()
+            },
+            {
+                label: _('Kopieren'),
+                default: true,
+                action: () => {
+                    const selected = values
+                        .filter((value) => value.checkBox.checked)
+                        .map((value) => value.label + ': ' + value.getValue());
+                    if (selected.length === 0) {
+                        this._notify(_('Wähle mindestens einen Wert aus.'));
+                        return;
+                    }
+                    St.Clipboard.get_default().set_text(
+                        St.ClipboardType.CLIPBOARD,
+                        selected.join('\n')
+                    );
+                    dialog.destroy();
+                    this._notify(_('Wetterwerte in die Zwischenablage kopiert.'));
+                }
+            }
+        ]);
+        dialog.open();
     }
 
     _fetchText(url) {
@@ -1560,6 +1783,10 @@ class TuxWetterDesklet extends Desklet.Desklet {
         if (this._locationFetchTimeout) {
             GLib.source_remove(this._locationFetchTimeout);
             this._locationFetchTimeout = 0;
+        }
+        if (this._locationWarningTimeout) {
+            GLib.source_remove(this._locationWarningTimeout);
+            this._locationWarningTimeout = 0;
         }
     }
 

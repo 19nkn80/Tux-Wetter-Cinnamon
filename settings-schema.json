@@ -62,8 +62,8 @@
     "type": "combobox",
     "default": "celsius",
     "options": {
-      "celsius": "°C (Celsius)",
-      "fahrenheit": "°F (Fahrenheit)"
+      "°C (Celsius)": "celsius",
+      "°F (Fahrenheit)": "fahrenheit"
     },
     "description": "Temperatureinheit"
   },
@@ -71,8 +71,8 @@
     "type": "combobox",
     "default": "kmh",
     "options": {
-      "kmh": "km/h",
-      "ms": "m/s",
+      "km/h": "kmh",
+      "m/s": "ms",
       "mph": "mph"
     },
     "description": "Windeinheit"
@@ -160,10 +160,38 @@
     "default": "#ffffff",
     "description": "Textfarbe"
   },
-  "bg-color": {
+  "warning-color-type": {
+    "type": "combobox",
+    "default": "palette-red",
+    "options": {
+      "Palette - Rot": "palette-red",
+      "Palette - Orange": "palette-orange",
+      "Palette - Gelb": "palette-yellow",
+      "Palette - Grün": "palette-green",
+      "Palette - Blau": "palette-blue",
+      "Palette - Violett": "palette-purple",
+      "Palette - Rosa": "palette-pink",
+      "Palette - Braun": "palette-brown",
+      "Palette - Grau": "palette-gray",
+      "Palette - Dunkelschwarz": "palette-darkgray",
+      "Palette - Karminrot": "palette-crimson",
+      "Palette - Kupfer": "palette-copper",
+      "Palette - Mint": "palette-mint",
+      "Palette - Teal": "palette-teal",
+      "Palette - Indigo": "palette-indigo",
+      "Palette - Magenta": "palette-magenta",
+      "Palette - Koralle": "palette-coral",
+      "Palette - Pfirsich": "palette-peach",
+      "Palette - Lavendel": "palette-lavender",
+      "Palette - Smaragd": "palette-emerald",
+      "Benutzerdefinierte Farbe": "custom"
+    },
+    "description": "Hintergrundfarbe für Wetterwarnung"
+  },
+  "warning-color-custom": {
     "type": "colorchooser",
-    "default": "#1a1a1a",
-    "description": "Hintergrundfarbe"
+    "default": "#b42d32",
+    "description": "Benutzerdefinierte Warnung-Hintergrundfarbe"
   },
   "opacity": {
     "type": "spinbutton",
@@ -187,6 +215,11 @@
     "type": "button",
     "description": "Auf Updates prüfen",
     "callback": "on_check_update_pressed"
+  },
+  "test-warning": {
+    "type": "button",
+    "description": "Test-Warnung anzeigen (zum Testen der Farbe)",
+    "callback": "on_test_warning_pressed"
   },
   "save-settings": {
     "type": "button",
