@@ -12,7 +12,7 @@ const Cairo = imports.cairo;
 const REPOSITORY = '19nkn80/Tux-Wetter-Cinnamon';
 const UPDATE_BRANCH = 'main';
 const RAW_BASE_URL = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + UPDATE_BRANCH + '/latest-release/';
-const LOCAL_VERSION = '0.7';
+const LOCAL_VERSION = '0.7.1';
 const CARD_WIDTH = 760;
 const CARD_HEIGHT = 730;
 
@@ -1132,7 +1132,8 @@ class TuxWetterDesklet extends Desklet.Desklet {
             text: _('Wähle die Werte aus, die kopiert werden sollen:')
         }));
         values.forEach((value) => {
-            value.checkBox = new CheckBox.CheckBox(value.label);
+            const checkBox = new CheckBox.CheckBox(value.label);
+            value.checkBox = checkBox.actor || checkBox;
             value.checkBox.checked = true;
             content.add_child(value.checkBox);
         });

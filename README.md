@@ -7,6 +7,10 @@ Wetterwarnungen sowie optionale Luftqualitäts-, Pollen- und Monddaten.
 **TuX-Wetter 0.x ist ein Fork von Tux-Wetter-KDE von
 [Mastertac](https://github.com/Mastertac2000/tux-wetter/releases).**
 
+## Version 0.7.1
+
+- Dialog **Werte kopieren** mit Checkbox-API für Cinnamon 6.6.9 kompatibel gemacht.
+
 ## Version 0.7
 
 - Wetterwerte über **Werte kopieren** im Kontextmenü mit Checkboxen auswählen und kopieren.
@@ -36,7 +40,8 @@ Wetterwarnungen sowie optionale Luftqualitäts-, Pollen- und Monddaten.
 ## Voraussetzungen
 
 - Linux mit **Cinnamon 6.6.x bis 6.8.x**
-- Version 0.7 lokal mit **Linux Mint 27** und **Cinnamon 6.8.7** getestet
+- Version 0.7.1 lokal mit **Linux Mint 27** und **Cinnamon 6.8.7** getestet
+- Cinnamon-6.6.9-Kompatibilität anhand der Cinnamon-6.6.9-API geprüft
 - Version 0.6 mit **Linux Mint 27** und **Cinnamon 6.8.4** getestet
 - frühere Versionen getestet mit **Linux Mint 22.3** (Cinnamon 6.6.9) und LMDE 7;
   Version 0.7 wurde dort noch nicht getestet
@@ -66,7 +71,7 @@ sudo apt install curl
 
 ## Installation über die Cinnamon-Oberfläche
 
-1. Lade [`Tux-Wetter-Cinnamon-0.7.zip`](latest-release/Tux-Wetter-Cinnamon-0.7.zip) herunter.
+1. Lade [`Tux-Wetter-Cinnamon-0.7.1.zip`](latest-release/Tux-Wetter-Cinnamon-0.7.1.zip) herunter.
 2. Öffne **Systemeinstellungen → Desklets**.
 3. Öffne das Menü **Hinzufügen** beziehungsweise **Aus Datei installieren**.
 4. Wähle die ZIP-Datei aus.
@@ -83,7 +88,7 @@ Wenn deine Cinnamon-Version keinen Dateiimport anbietet:
 
 ```bash
 mkdir -p ~/.local/share/cinnamon/desklets
-unzip -o Tux-Wetter-Cinnamon-0.7.zip -d ~/.local/share/cinnamon/desklets
+unzip -o Tux-Wetter-Cinnamon-0.7.1.zip -d ~/.local/share/cinnamon/desklets
 ```
 
 Danach **Systemeinstellungen → Desklets** öffnen, TuX-Wetter aktivieren und
@@ -137,14 +142,14 @@ Die aktuell installierte Version wird im Desklet angezeigt.
 ### Einmalige Aktualisierung von Version 0.6
 
 Version 0.6 verweist noch auf den alten Updatezweig. Führe diesen Befehl
-einmalig im Terminal aus, um Version 0.7 mit dem neuen Updater zu
+einmalig im Terminal aus, um die aktuelle Version mit dem neuen Updater zu
 installieren. Die Desklet-Einstellungen bleiben erhalten:
 
 ```bash
 set -eu
 zip_file="$(mktemp)"
 trap 'rm -f "$zip_file"' EXIT
-curl -fL https://raw.githubusercontent.com/19nkn80/Tux-Wetter-Cinnamon/main/latest-release/Tux-Wetter-Cinnamon-0.7.zip \
+curl -fL https://raw.githubusercontent.com/19nkn80/Tux-Wetter-Cinnamon/main/latest-release/Tux-Wetter-Cinnamon-0.7.1.zip \
   -o "$zip_file"
 mkdir -p "$HOME/.local/share/cinnamon/desklets"
 unzip -o "$zip_file" -d "$HOME/.local/share/cinnamon/desklets"
